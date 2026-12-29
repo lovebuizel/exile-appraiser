@@ -14,7 +14,7 @@
 import type { NoDownloadReason, UpdaterInfo } from '@ipc/types'
 import { shouldInstallAtStartup, type PendingUpdate, type PendingUpdateStore } from './startup-update'
 
-export const RELEASES_URL = 'https://github.com/Hsiung-Shao/exile-appraiser/releases'
+export const RELEASES_URL = 'https://github.com/lovebuizel/exile-appraiser/releases'
 
 export type SendUpdaterState = (info: UpdaterInfo) => void
 

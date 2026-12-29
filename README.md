@@ -1,5 +1,17 @@
 # ExileAppraiser(流亡鑑價)
 
+<!-- fork:start -->
+> ### 這是 fork 版,比[原版](https://github.com/Hsiung-Shao/exile-appraiser)多了這些功能(只有 PoE2)
+>
+> - **通貨每日行情**:每天自動更新通貨交易所全部物品(通貨、精髓、符文、催化劑、未切割寶石…)的價格,在「設定 › 通貨行情」可搜尋、依分類查看、手動更新。
+> - **地上掉落物直接標價**:停下來後,通貨類掉落物的名稱旁邊直接顯示單價;旁邊有金幣或其他文字時自動換位置。
+> - **通貨交易所 NPC 面板直接標價**:面板上每個物品都標出換算後的單價。
+>
+> 標示:`E` 崇高石、`C` 混沌石、`D` 神聖石;`≈` 名稱讀得不太確定;`‹–›` 目前沒有行情。預設開啟,可在「設定 › 通貨行情」關閉。
+>
+> **下載**:[這個 fork 的 Releases](https://github.com/lovebuizel/exile-appraiser/releases/latest),安裝檔是 `ExileAppraiser-lovebuizel-Setup-<版本>.exe`。版號與原版相同;安裝後會取代原版,設定沿用。問題請回報到[這裡](https://github.com/lovebuizel/exile-appraiser/issues)。
+<!-- fork:end -->
+
 [English](README.en.md) | **繁體中文**
 
 [![Release](https://img.shields.io/github/v/release/Hsiung-Shao/exile-appraiser)](https://github.com/Hsiung-Shao/exile-appraiser/releases/latest)

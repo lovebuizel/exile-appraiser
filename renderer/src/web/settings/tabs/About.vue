@@ -92,7 +92,7 @@ import { reportIssue, copyIssueReport, reportStatus } from '@/web/report'
 import { usePoeninja } from '@/web/background/Prices'
 import { SUPPORTED_GAME_VERSIONS } from '../game-versions'
 
-const REPO = 'https://github.com/Hsiung-Shao/exile-appraiser'
+const REPO = 'https://github.com/lovebuizel/exile-appraiser'
 const RELEASES = `${REPO}/releases`
 
 const LINKS = [

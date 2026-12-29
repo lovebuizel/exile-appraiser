@@ -91,3 +91,40 @@ export function cxRows (hour: CxHour, ids: readonly string[]): CxRow[] {
   }
   return rows
 }
+
+/**
+ * 把好幾個小時併成一份(每日行情:冷門物品單一小時常常沒有成交)。
+ * 每個市場的價格 = 各小時均價依成交**件數**加權的**中位數**,不是總平均:便宜物品偶爾有人用離譜高價成交
+ * (2026-12-28 使用者回報 4 崇高的精髓標成 187 神聖),平均會被一兩筆拉走,中位數不會。
+ * 件數相加;最低 / 最高 = 各小時均價的極值。沒有成交的市場不留。`start` = 最早那一小時。沒有資料 → null
+ */
+export function mergeCxHours (hours: readonly CxHour[]): CxHour | null {
+  if (!hours.length) return null
+  const by = new Map<string, { pair: [string, string], points: Array<{ items: number, price: number }> }>()
+  const units = new Set<string>(Object.values(CX_UNIT_ID))
+  for (const h of hours) {
+    for (const m of h.markets) {
+      if (!(m.volume[0] > 0 && m.volume[1] > 0)) continue
+      // 第一個 = 物品、第二個 = 計價通貨;兩邊都是(或都不是)計價通貨時依 Id 排,各小時才會是同一個方向
+      const [u0, u1] = [units.has(m.pair[0]), units.has(m.pair[1])]
+      const swap = u0 !== u1 ? u0 : m.pair[0] > m.pair[1]
+      const [i, u] = swap ? [1, 0] : [0, 1]
+      const key = `${m.pair[i]}|${m.pair[u]}`
+      let e = by.get(key)
+      if (!e) by.set(key, e = { pair: [m.pair[i], m.pair[u]], points: [] })
+      e.points.push({ items: m.volume[i], price: m.volume[u] / m.volume[i] })
+    }
+  }
+  const markets = [...by.values()].map(({ pair, points }): CxMarket => {
+    points.sort((x, y) => x.price - y.price)
+    const items = points.reduce((n, p) => n + p.items, 0)
+    let seen = 0
+    const price = points.find(p => (seen += p.items) * 2 >= items)!.price
+    return { pair, volume: [items, items * price], lowest: [1, points[0].price], highest: [1, points[points.length - 1].price] }
+  })
+  return { start: Math.min(...hours.map(h => h.start)), league: hours[0].league, markets }
+}
+
+export * from './labels'
+export * from './text-boxes'
+export { readLevel } from './level-digits'

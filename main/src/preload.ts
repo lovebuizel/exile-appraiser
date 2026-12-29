@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { HostApi, HostFetchInit, HostConfigForMain, HotkeyRegistration, ItemTextEvent, FocusChangeEvent, TrackAreaOpts, WindowMode, GameId, UpdaterInfo, SettingsTabId, LegacySettingsTabId, ConfigChangedEvent, OcrRegionPickTarget, RevealScanEvent, RuneshapeScanEvent, RuneshapeUiState, StashCursorEvent, StashScanEvent, ScanMaskReport, LogEntry, GamepadRecordEvent, OverlayContentState, RegexBookmarkRunEvent, RegexPasteRequest, RegexShareRequest, PerfRendererReport, PerfStateEvent, GameAreaEvent, GuideAction, GuideLogRequest, TimerAction, FilterSyncView } from '@ipc/types'
+import type { HostApi, HostFetchInit, HostConfigForMain, HotkeyRegistration, ItemTextEvent, FocusChangeEvent, TrackAreaOpts, WindowMode, GameId, UpdaterInfo, SettingsTabId, LegacySettingsTabId, ConfigChangedEvent, OcrRegionPickTarget, RevealScanEvent, RuneshapeScanEvent, LabelScanEvent, RuneshapeUiState, StashCursorEvent, StashScanEvent, ScanMaskReport, LogEntry, GamepadRecordEvent, OverlayContentState, RegexBookmarkRunEvent, RegexPasteRequest, RegexShareRequest, PerfRendererReport, PerfStateEvent, GameAreaEvent, GuideAction, GuideLogRequest, TimerAction, FilterSyncView } from '@ipc/types'
 import type { GuideLogEvent } from '../../core/src/campaign/todo'
 
 function subscribe<T> (channel: string, cb: (e: T) => void): () => void {
@@ -85,6 +85,7 @@ const api: HostApi = {
   onOcrRegionPick: (cb: (target?: OcrRegionPickTarget) => void) => subscribe<{ target?: OcrRegionPickTarget } | undefined>('ocr-region-pick', (e) => { cb(e?.target === 'runeshape' ? 'runeshape' : undefined) }),
   // WP-R2:符文塑形面板自動查價
   onRuneshapeScanResult: (cb: (e: RuneshapeScanEvent) => void) => subscribe('runeshape-scan-result', cb),
+  onLabelScanResult: (cb: (e: LabelScanEvent) => void) => subscribe('label-scan-result', cb),
   runeshapeUiState: (s: RuneshapeUiState) => { ipcRenderer.send('runeshape-ui-state', s) },
   // 第五輪 30.4:overlay 上有沒有東西要畫(main 閒置隱藏 overlay 視窗)
   overlayContent: (s: OverlayContentState) => { ipcRenderer.send('overlay-content', s) },

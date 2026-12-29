@@ -8,7 +8,7 @@
 import path from 'node:path'
 import { APP_USER_MODEL_ID, shortcutTarget } from './desktop-shortcut'
 
-const OUR_EXE = /^ExileAppraiser(-\d+\.\d+\.\d+-portable)?\.exe$/i
+const OUR_EXE = /^ExileAppraiser((-lovebuizel)?-\d+\.\d+\.\d+-portable)?\.exe$/i
 
 export interface ShortcutLink { target: string, args?: string }
 

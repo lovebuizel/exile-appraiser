@@ -10,7 +10,7 @@
  */
 import type { HostApi, ItemTextEvent, HostConfigForMain, FocusChangeEvent, TrackAreaOpts, WindowMode, GameId, ClientLogStatus, GameAreaEvent, GuideAction, GuideLogReplay, GuideLogRequest, TimerAction } from '@ipc/types'
 import type { GuideLogEvent } from '../../../../core/src/campaign/todo'
-import type { ConfigChangedEvent, HotkeyRegistration, OcrAvailability, OcrInstallResult, OcrRegionPickTarget, RevealScanEvent, SettingsTabId, LegacySettingsTabId, UpdaterInfo } from '@ipc/types'
+import type { ConfigChangedEvent, HotkeyRegistration, OcrAvailability, OcrInstallResult, OcrRegionPickTarget, RevealScanEvent, LabelScanEvent, SettingsTabId, LegacySettingsTabId, UpdaterInfo } from '@ipc/types'
 import type { GamepadRecordEvent, LogEntry, LogSnapshot, PerfRendererReport, PerfState, PerfStateEvent, RuneshapeScanEvent, RuneshapeStats, RuneshapeUiState, ScanMaskReport, OverlayContentState, StashCursorEvent, StashDumpResult, StashScanEvent, StashStats } from '@ipc/types'
 import type { FilterSyncActionResult, FilterSyncView } from '@ipc/types'
 import type { RegexBookmarkRunEvent, RegexPasteRequest, RegexPasteResult, RegexShareRequest } from '@ipc/types'
@@ -397,6 +397,11 @@ class HostTransport {
   // ---- WP-R2:符文塑形面板自動查價(overlay 限定;預覽端 / 純瀏覽器 no-op) ----
   onRuneshapeScanResult (cb: (e: RuneshapeScanEvent) => void): () => void {
     return window.host?.onRuneshapeScanResult?.(cb) ?? (() => {})
+  }
+
+  // ---- PoE2 通貨標價(overlay 限定;預覽端 / 純瀏覽器 no-op) ----
+  onLabelScanResult (cb: (e: LabelScanEvent) => void): () => void {
+    return window.host?.onLabelScanResult?.(cb) ?? (() => {})
   }
 
   // ---- PoE1 倉庫價格疊層(overlay 限定;預覽端 / 純瀏覽器 no-op) ----

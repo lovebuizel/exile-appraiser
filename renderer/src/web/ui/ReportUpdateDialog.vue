@@ -43,7 +43,7 @@ function close () { gate.value = null }
 function install () { void Host.installUpdate() }
 function download () { void Host.downloadUpdate() }
 function openPage () {
-  void Host.openExternal(gate.value?.info.releaseNotesUrl ?? 'https://github.com/Hsiung-Shao/exile-appraiser/releases')
+  void Host.openExternal(gate.value?.info.releaseNotesUrl ?? 'https://github.com/lovebuizel/exile-appraiser/releases')
   close()
 }
 function anyway () {

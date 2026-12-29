@@ -197,6 +197,8 @@
     <ocr-badges v-if="isOverlay" />
     <!-- WP-R2:符文塑形面板自動查價徽章(同 OCR 徽章層級) -->
     <runeshape-prices v-if="isOverlay" />
+    <!-- PoE2 通貨標價:地上掉落物右側 / 交易所 NPC 面板名稱下方 -->
+    <label-prices v-if="isOverlay" />
     <!-- PoE1 倉庫價格疊層(碎片頁「一般」;呈現照符文徽章)。懸浮選單開著 = overlay 可互動 → 本頁價值卡可拖曳(H2) -->
     <stash-prices v-if="isOverlay" :interactive="floatMenuOpen" />
     <!-- 2026-11-09:計時器(移植 APT 碼表;懸浮選單開著時可拖曳、按按鈕) -->
@@ -249,6 +251,8 @@ import SettingsWindow from './settings/SettingsWindow.vue'
 import OcrBadges from './overlay/OcrBadges.vue'
 import OcrRegionPicker from './overlay/OcrRegionPicker.vue'
 import RuneshapePrices from './overlay/RuneshapePrices.vue'
+import LabelPrices from './overlay/LabelPrices.vue'
+import { usePriceBook } from './background/price-book'
 import StashPrices from './overlay/StashPrices.vue'
 import RegexBookmarkBar from './regex/RegexBookmarkBar.vue'
 import RegexQuickPanel from './regex/RegexQuickPanel.vue'
@@ -283,7 +287,7 @@ const PANEL_WIDTH_EM = 28.75
 const LEGACY_FS_SCALE = 1.23
 
 export default defineComponent({
-  components: { UiErrorBox, ErrorBoundary, BgLayer, ReportUpdateDialog, SettingsWindow, OcrBadges, OcrRegionPicker, RuneshapePrices, StashPrices, RegexBookmarkBar, RegexQuickPanel, FloatMenu, TimerWidget, GuideCard, MapCheckLayer, DustValue, RateBoxes },
+  components: { UiErrorBox, ErrorBoundary, BgLayer, ReportUpdateDialog, SettingsWindow, OcrBadges, OcrRegionPicker, RuneshapePrices, LabelPrices, StashPrices, RegexBookmarkBar, RegexQuickPanel, FloatMenu, TimerWidget, GuideCard, MapCheckLayer, DustValue, RateBoxes },
   setup () {
     const { t, te } = useI18n()
     const leagues = useLeagues()
@@ -674,6 +678,9 @@ export default defineComponent({
         openSettingsTo('recognition', `框選結束:${c.outcome}`)
       }
     })
+
+    // PoE2 每日行情:啟動時與每天自動更新一次(background/price-book.ts;瀏覽器預覽只讀快取)
+    usePriceBook().start()
 
     // WP-R2:查價面板 / 設定 / 框選層開著 → main 暫停符文塑形掃描(overlay 限定;預覽 / window 模式是 no-op)
     if (isOverlay) {

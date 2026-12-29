@@ -603,6 +603,7 @@
     "tab_atlas": "舆图策略",
     "tab_boss": "王战收益",
     "tab_track": "物价追踪",
+    "tab_market": "通货行情",
     "map_check": {
       "bookmark": "地图检查用的正则书签",
       "pick_bookmark": "选一个书签…",
@@ -1042,6 +1043,30 @@
       "h_limit_2": "传奇的价格是已鉴定挂单价;王掉的是未鉴定品,数值浮动大的传奇会被高估。",
       "h_limit_3": "价格来自 poe.ninja,只支持 PoE1 国际服。",
       "h_source": "掉率来源:{source}"
+    },
+    "market": {
+      "overlay": "游戏内标价",
+      "overlay_hint": "地上掉落物的名称右侧、通货交易所 NPC 面板的名称下方,直接标出 E(崇高石)/ C(混沌石)/ D(神圣石)。以画面识别读物品名,只在 overlay 模式运作;标的是单价,不乘数量。",
+      "interval": "扫描间隔",
+      "search": "搜索物品",
+      "group_all": "全部分类",
+      "group_other": "其他",
+      "refresh": "立即更新",
+      "loading": "更新中 {done}/{total}",
+      "updated": "{time} 更新 · 过去 {hours} 小时成交",
+      "never": "尚未取得行情",
+      "failed": "更新失败,10 分钟内会自动再试",
+      "no_league": "请先在「游戏与窗口」选择联盟",
+      "col_item": "物品",
+      "col_group": "分类",
+      "col_price": "价格",
+      "col_e": "崇高石",
+      "col_volume": "24 小时成交",
+      "no_trade": "无成交",
+      "few": "成交很少,仅供参考",
+      "empty": "没有符合的物品",
+      "priced": "{priced} / {total} 件有价格",
+      "need_overlay": "目前是独立窗口模式,游戏内标价不会运作"
     },
     "track": {
       "title": "物价追踪",
@@ -1747,6 +1772,7 @@
       "atlas": "舆图天赋配点、最少点规划、星盘绸带与版本比较",
       "boss": "各王一场的期望收益、门票成本与利润,价格来自 poe.ninja",
       "track": "poe.ninja 上的通货与物品价格;固定的会列在悬浮菜单",
+      "market": "交易所可买卖物品的每日行情,并可直接标在掉落物与 NPC 面板上",
       "log": "只存在这台电脑,反馈问题时自己复制粘贴",
       "about": "版本、数据来源、社区与致谢",
       "guide": "在游戏画面上提示这一区要做什么"

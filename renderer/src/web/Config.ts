@@ -125,6 +125,10 @@ export interface Config {
   stashPricesEnabled: boolean
   /** PoE1 倉庫價格疊層:掃描間隔 ms(100–3000,預設 1000)。 */
   stashPricesIntervalMs: number
+  /** PoE2 通貨標價:地上掉落物 / 交易所 NPC 面板的物品名旁直接標 E / C / D(預設開)。 */
+  labelPricesEnabled: boolean
+  /** PoE2 通貨標價掃描間隔(ms,100–3000,預設 800)。 */
+  labelPricesIntervalMs: number
   /** PoE1 倉庫價格疊層:倉庫格子大概範圍(client 比例;2026-11-26 起只當格子擬合的搜尋範圍;null = 預設 core `defaultStashRegion`)。舊版存的按鈕列區域(高 < 0.25,core `isLegacyStashRegion`)照讀但不採用,main 改用預設範圍。 */
   stashRegion: OcrRegion | null
   /** PoE1 倉庫價格疊層:徽章上顯示物品名稱(辨識檢視;預設開)。 */
@@ -365,6 +369,7 @@ export interface RuneshapeThresholds {
 }
 export const DEFAULT_RUNESHAPE_THRESHOLDS: Readonly<RuneshapeThresholds> = { low: 0.5, high: 5 }
 export const DEFAULT_RUNESHAPE_INTERVAL_MS = 1000
+export const DEFAULT_LABEL_INTERVAL_MS = 800
 
 /** 掃描間隔夾限(符文塑形與褻瀆共用;main `panel-scan.ts` 的 `SCAN_INTERVAL_MIN_MS` / `MAX` 同值)。下限 2026-10-01 由 500 放寬到 100 */
 export const SCAN_INTERVAL_MIN_MS = 100
@@ -430,6 +435,8 @@ function createConfig (): Config {
     runeshapeThresholds: { ...DEFAULT_RUNESHAPE_THRESHOLDS },
     runeshapePriceUnit: RUNE_UNIT_AUTO,
     runeshapePriceSource: 'exchange' as RuneSource,
+    labelPricesEnabled: true,
+    labelPricesIntervalMs: DEFAULT_LABEL_INTERVAL_MS,
     stashPricesEnabled: true,
     stashPricesIntervalMs: DEFAULT_RUNESHAPE_INTERVAL_MS,
     stashRegion: null as OcrRegion | null,
@@ -539,6 +546,8 @@ function serialize (): string {
     runeshapeThresholds: config.runeshapeThresholds,
     runeshapePriceUnit: config.runeshapePriceUnit,
     runeshapePriceSource: config.runeshapePriceSource,
+    labelPricesEnabled: config.labelPricesEnabled,
+    labelPricesIntervalMs: config.labelPricesIntervalMs,
     stashPricesEnabled: config.stashPricesEnabled,
     stashPricesIntervalMs: config.stashPricesIntervalMs,
     stashRegion: config.stashRegion,
@@ -689,6 +698,9 @@ function applyLoaded (raw: string) {
   config.runeshapeThresholds = normRuneshapeThresholds(loaded.runeshapeThresholds)
   config.runeshapePriceUnit = normRuneUnit(loaded.runeshapePriceUnit)
   config.runeshapePriceSource = normRuneSource(loaded.runeshapePriceSource)
+  // PoE2 通貨標價(舊設定檔沒有 → 開、800 ms)
+  config.labelPricesEnabled = loaded.labelPricesEnabled !== false
+  config.labelPricesIntervalMs = loaded.labelPricesIntervalMs == null ? DEFAULT_LABEL_INTERVAL_MS : clampRuneshapeInterval(loaded.labelPricesIntervalMs)
   // PoE1 倉庫價格疊層(舊設定檔沒有 → 開、1000 ms、顯示名稱、預設門檻)
   config.stashPricesEnabled = loaded.stashPricesEnabled !== false
   config.stashPricesIntervalMs = clampRuneshapeInterval(loaded.stashPricesIntervalMs)
@@ -848,6 +860,8 @@ export function hostConfigOf (c: Config, regexHotkeys: readonly RegexBookmarkHot
     hotkeyRuneshapeRegion: c.hotkeyRuneshapeRegion,
     hotkeyStashToggle: c.hotkeyStashToggle,
     hotkeyStashRegion: c.hotkeyStashRegion,
+    labelPricesEnabled: c.labelPricesEnabled,
+    labelPricesIntervalMs: c.labelPricesIntervalMs,
     stashPricesEnabled: c.stashPricesEnabled,
     stashPricesIntervalMs: c.stashPricesIntervalMs,
     stashRegion: c.stashRegion ? { ...c.stashRegion } : null,
@@ -901,6 +915,7 @@ export const HOST_CONFIG_IMMEDIATE_KEYS: ReadonlyArray<keyof HostConfigForMain> 
   'game', 'overlayMode', 'ocrLang',
   'revealAutoEnabled', 'revealIntervalMs', 'ocrRegion',
   'runeshapeEnabled', 'runeshapeRegion', 'runeshapeIntervalMs',
+  'labelPricesEnabled', 'labelPricesIntervalMs',
   'stashPricesEnabled', 'stashPricesIntervalMs', 'stashRegion', 'stashReadQuantity', 'stashTriggerMode', 'realm'
 ]
 

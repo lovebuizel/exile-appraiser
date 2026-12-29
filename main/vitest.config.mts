@@ -9,6 +9,8 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // CI 機器核心少,畫面掃描的測試吃滿 CPU 時,別的測試光載入模組就可能超過預設的 5 秒
+    testTimeout: 30000,
     include: ['test/**/*.test.ts']
   }
 })

@@ -1,10 +1,10 @@
 # 發布必須顯式指定 owner/repo(省略會讀 package.json 的 repository)。
 # 這份 publish 設定也是 electron-updater 的更新來源:打包時寫進 resources/app-update.yml(即使 `-p never` 也會產生),
-# 執行時讀 https://github.com/Hsiung-Shao/exile-appraiser/releases/latest 的 latest.yml。repo 尚未建立前檢查會 404(只記 log)。
-# 實際上傳一律手動 `gh release create`,見 docs/release-flow.md。
+# 執行時讀 https://github.com/lovebuizel/exile-appraiser/releases/latest 的 latest.yml。還沒有 Release 前檢查會 404(只記 log)。
+# 實際上傳由 GitHub Actions 做(推到 main 就發,`.github/workflows/release.yml`)。
 publish:
   - provider: github
-    owner: Hsiung-Shao
+    owner: lovebuizel
     repo: exile-appraiser
 
 productName: "ExileAppraiser"
@@ -31,8 +31,8 @@ extraMetadata:
   main: "main.js"
 nsis:
   oneClick: false
-  # 檔名固定(無空白):latest.yml 的 path/url 指向它,GitHub Release 的資產名必須一致
-  artifactName: "${productName}-Setup-${version}.${ext}"
+  # 檔名帶 lovebuizel:版號跟原版相同,靠檔名區別。檔名固定(無空白):latest.yml 的 path/url 指向它,GitHub Release 的資產名必須一致
+  artifactName: "${productName}-lovebuizel-Setup-${version}.${ext}"
   allowToChangeInstallationDirectory: true
   # 安裝中斷的復原 + 磁碟空間檢查(2026-12-23)
   include: "build/installer.nsh"
@@ -44,6 +44,6 @@ win:
     - "portable"
 portable:
   # 預設檔名與 nsis 只差 "Setup",且含空白;改成固定格式。portable 不支援就地更新(AppUpdater → not-supported)
-  artifactName: "${productName}-${version}-portable.${ext}"
+  artifactName: "${productName}-lovebuizel-${version}-portable.${ext}"
   # true = 每次啟動解壓到自己的暫存目錄。預設是固定目錄,執行中再點一次 exe 會把正在用的檔案刪掉(2026-12-23)
   unpackDirName: true

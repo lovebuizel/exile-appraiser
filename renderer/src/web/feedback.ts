@@ -11,7 +11,7 @@
  * - 呼叫端不傳 accountName;就算傳進來的物件夾帶它也不會出現在內文。
  */
 
-export const ISSUE_NEW_URL = 'https://github.com/Hsiung-Shao/exile-appraiser/issues/new'
+export const ISSUE_NEW_URL = 'https://github.com/lovebuizel/exile-appraiser/issues/new'
 /**
  * 預填網址的長度上限,量的是**沒登入 GitHub 時被導去的登入網址**(`login?return_to=<整個網址再編碼一次>`):
  * 那個網址超過約 7000 字元 GitHub 回 500(「Whoops, something went wrong」;2026-11-15 實測 6793 可、7103 不可)。

@@ -112,6 +112,7 @@ export const useCurrencyExchange = createGlobalState(() => {
     failed: readonly(failed),
     target,
     idsOf,
+    fetchHour,
     request
   }
 })

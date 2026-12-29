@@ -11,6 +11,7 @@
  */
 import { desktopCapturer, nativeImage, screen, type Display, type NativeImage } from 'electron'
 import type { OcrRegion } from '@ipc/types'
+import type { Bitmap } from '../../../core/src/exchange'
 // 兩段式:幾何 / 倍率的純函式搬到 strategy.ts(不 import electron,main vitest 可測)
 import { ocrScale, regionRect, type PhysRect, type RecognizeRect } from './strategy'
 import type { WinOcr } from './WinOcr'
@@ -245,4 +246,14 @@ export function prepareRect (img: NativeImage, rect: PhysRect, scale?: number, m
   const s = scale ?? ocrScale(r.width, r.height)
   const scaled = s === 1 ? cropped : cropped.resize({ width: Math.max(1, Math.round(r.width * s)), height: Math.max(1, Math.round(r.height * s)), quality: 'best' })
   return { image: scaled.toJPEG(OCR_JPEG_QUALITY), scale: s, offset: { x: r.x, y: r.y } }
+}
+
+/** 通貨標價:把拼好的字框圖(core `buildAtlas`)放大後辨識,回傳每個字(拼圖座標) */
+export async function recognizeBitmap (bmp: Bitmap, scale: number, ocr: WinOcr): Promise<Array<{ text: string, x: number, y: number, w: number, h: number }>> {
+  const img = nativeImage.createFromBitmap(Buffer.from(bmp.data.buffer, bmp.data.byteOffset, bmp.data.length), { width: bmp.width, height: bmp.height })
+  const width = Math.round(bmp.width * scale)
+  const sx = width / bmp.width
+  const big = width === bmp.width ? img : img.resize({ width, height: Math.round(bmp.height * scale), quality: 'best' })
+  const res = await ocr.recognize(big.toJPEG(OCR_JPEG_QUALITY), { words: true })
+  return res.lines.flatMap(l => l.words ?? []).map(w => ({ text: w.text, x: w.x / sx, y: w.y / sx, w: w.w / sx, h: w.h / sx }))
 }

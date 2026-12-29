@@ -1,0 +1,77 @@
+# 推到 main → 檢查、打包、自動發 Release;推到其他分支 → 只檢查與打包(安裝檔在 Artifacts)。
+# 版號跟原版相同(package.json);同一版號再推一次 = 換掉那個 Release 的檔案。版號沒變,已安裝的人不會自動更新,要重新下載
+name: Release
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**/*.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# 同一分支一次只跑一個;main 不取消進行中的(發到一半不能停)
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 讀版號
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "版號 $version"
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run package
+
+      - name: 上傳安裝檔(非 main)
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ExileAppraiser-lovebuizel-${{ steps.version.outputs.version }}
+          path: main/dist/ExileAppraiser-lovebuizel-*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: 發 Release(main)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # 更新說明 = README 開頭的 fork 說明
+          notes="$RUNNER_TEMP/notes.md"
+          sed -n '/<!-- fork:start -->/,/<!-- fork:end -->/p' README.md | sed -e '/<!-- /d' -e 's/^> \{0,1\}//' > "$notes"
+          # 四個檔缺一不可:latest.yml 給自動更新讀,blockmap 給差分下載
+          files=(
+            "main/dist/ExileAppraiser-lovebuizel-Setup-$VERSION.exe"
+            "main/dist/ExileAppraiser-lovebuizel-Setup-$VERSION.exe.blockmap"
+            "main/dist/ExileAppraiser-lovebuizel-$VERSION-portable.exe"
+            "main/dist/latest.yml"
+          )
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/v$VERSION" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file "$notes" --latest
+          else
+            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$notes" --latest "${files[@]}"
+          fi

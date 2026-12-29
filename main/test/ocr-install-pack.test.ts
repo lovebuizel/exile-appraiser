@@ -70,7 +70,7 @@ describe('Windows 不在 C: → 語言資料複製到 C:\\Windows\\OCR', () => {
       run(root)
       expect(readFileSync(dst, 'utf8')).toBe('old')
     } finally { rmSync(root, { recursive: true, force: true }) }
-  }, 30000)
+  }, 180000)
   it('設定頁與安裝檔都會做,在回報「要重開機」之前', () => {
     const s = installScript('zh-TW')
     expect(s.indexOf(COPY_OCR_DATA)).toBeGreaterThan(s.indexOf('Add-WindowsCapability'))
@@ -110,7 +110,7 @@ describe('使用者選語言包資料夾', () => {
       expect(r.status).toBe(0)
       expect(readFileSync(path.join(root, 'c', 'zh-TW', 'MsOcrRes.orp'), 'utf8')).toBe('data')
     } finally { rmSync(root, { recursive: true, force: true }) }
-  }, 30000)
+  }, 180000)
   it('IPC:預覽端不開放、不收 renderer 傳來的路徑', () => {
     const m = /'ocr-pick-folder': \{[\s\S]*?\n    \},/.exec(readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8'))?.[0] ?? ''
     expect(m).toContain('preview: false')

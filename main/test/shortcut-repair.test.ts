@@ -42,8 +42,8 @@ describe('repairShortcuts', () => {
     expect(updated[0][2]).toBe(path.win32.dirname(EXE))
   })
   it('可攜版換新檔名:舊版的捷徑指到新的可攜 exe,不是解壓暫存目錄', () => {
-    const portable = 'C:\\Tools\\ExileAppraiser-0.8.6-portable.exe'
-    const { updated } = fake({ [`${DESK}\\ExileAppraiser 查價.lnk`]: 'C:\\Tools\\ExileAppraiser-0.8.5-portable.exe' }, [portable], {
+    const portable = 'C:\\Tools\\ExileAppraiser-lovebuizel-0.8.6-portable.exe'
+    const { updated } = fake({ [`${DESK}\\ExileAppraiser 查價.lnk`]: 'C:\\Tools\\ExileAppraiser-lovebuizel-0.8.5-portable.exe' }, [portable], {
       env: { PORTABLE_EXECUTABLE_FILE: portable }, execPath: 'C:\\Users\\u\\AppData\\Local\\Temp\\x\\ExileAppraiser.exe'
     })
     expect(updated.map(u => u[1])).toEqual([portable])

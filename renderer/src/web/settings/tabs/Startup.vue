@@ -109,7 +109,7 @@ import { AppConfig, configContentsForRelaunch, hotkeyRegistration } from '@/web/
 import { Host } from '@/web/background/IPC'
 import HelpTip from '../HelpTip.vue'
 
-const RELEASES = 'https://github.com/Hsiung-Shao/exile-appraiser/releases'
+const RELEASES = 'https://github.com/lovebuizel/exile-appraiser/releases'
 
 export default defineComponent({
   components: { HelpTip },

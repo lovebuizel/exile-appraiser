@@ -110,6 +110,10 @@ export interface HostConfigForMain {
   runeshapeIntervalMs: number
   /** WP-R2:暫停 / 繼續自動查價的熱鍵(預設空 = 不註冊;overlay + PoE2 + 已啟用才註冊)。 */
   hotkeyRuneshapeToggle: string
+  /** PoE2 通貨標價(地上掉落物 / 交易所 NPC 面板;舊 renderer 沒有這欄 = 關) */
+  labelPricesEnabled?: boolean
+  /** PoE2 通貨標價掃描間隔(ms,100–3000,預設 800) */
+  labelPricesIntervalMs?: number
   /** PoE1 倉庫價格疊層(碎片頁三子頁;預設開;只在 PoE1 + overlay 有作用)。舊 renderer 沒有這欄 = 開 */
   stashPricesEnabled?: boolean
   /** PoE1 倉庫價格疊層掃描間隔(ms,100–3000,預設 1000) */
@@ -279,6 +283,12 @@ export interface PanelScanRow {
   y: number
   w: number
   h: number
+  /** 通貨標價:名稱換行時第二行的位置(`x`–`h` 是第一行) */
+  tail?: { x: number, y: number, w: number, h: number }
+  /** 通貨標價:正下方緊接著別的字,標價不能放在下面 */
+  tight?: boolean
+  /** 通貨標價(地上掉落物):標價放哪一側;main 看過四周有沒有別的標籤才決定,沒給 = 右側 */
+  side?: 'right' | 'left' | 'below' | 'above'
 }
 /** WP-R2:符文塑形的一列(名稱比對在 renderer poe2 `matchRunesRows`) */
 export type RuneshapeScanRow = PanelScanRow
@@ -331,6 +341,8 @@ export type RuneshapeScanEvent = PanelScanEvent
  * 2026-10-01:`reveal-scan-result`(褻瀆自動辨識)。`rows` = 面板區 OCR 的全部行(≥ 2 行像詞綴才送),比對在 renderer(poe2 `matchRevealLines`)。
  */
 export type RevealScanEvent = PanelScanEvent
+/** PoE2 通貨標價:`label-scan-result`。`rows` = 畫面上能在通貨交易所買賣的物品名(已依欄切開);排版與價格在 renderer `LabelPrices.vue`。 */
+export type LabelScanEvent = PanelScanEvent
 
 /**
  * PoE1 倉庫價格疊層:`stash-scan-result`(main `ocr/stash-scan.ts`;main → overlay;**不送瀏覽器預覽**)。
@@ -390,7 +402,7 @@ export type StashDumpResult = { ok: true, file: string } | { ok: false, reason: 
  */
 export interface ScanMaskReport {
   /** 2026-11-09:`timer` = 計時器(可拖到 OCR 區域上;只有外框,沒有 seq / ack) */
-  source: 'reveal' | 'rune' | 'stash' | 'timer' | 'guide'
+  source: 'reveal' | 'rune' | 'stash' | 'timer' | 'guide' | 'label'
   /** 這份反映到哪一個掃描事件為止(`PanelScanEvent.seq`,ack;main 送出 rows 後等它才擷取下一張);純外觀變動可省略 */
   seq?: number
   /** overlay 視窗的 CSS 大小(`innerWidth` / `innerHeight`;main 以 client.w / innerWidth 換算成 client 實體像素) */
@@ -442,6 +454,8 @@ export interface OverlayContentState {
   map?: boolean
   /** 2026-12-06:章節助手小卡(舊 renderer 沒有這欄 = false) */
   guide?: boolean
+  /** PoE2 通貨標價徽章(舊 renderer 沒有這欄 = false) */
+  label?: boolean
 }
 
 /** WP-R2:設定頁顯示的掃描統計(`runeshape-stats`)。 */
@@ -530,7 +544,7 @@ export interface ConfigChangedEvent {
  * 2026-11-18 重整成三組:設定(一般 / 遊戲與視窗 / 熱鍵 / 啟動與更新)、功能(查價 / 倉庫 / 聊天指令 / 自動辨識 / 計時器)、
  * 工具(正則 / 拆粉排行 / 記錄與效能 / 關於)。舊值 `stash-chat` 仍可送(`LegacySettingsTabId`),renderer `resolveSettingsTab` 映射到新分頁。
  */
-export type SettingsTabId = 'general' | 'game' | 'hotkeys' | 'startup' | 'price-check' | 'stash' | 'chat' | 'recognition' | 'timer' | 'guide' | 'regex' | 'dust' | 'boss' | 'atlas' | 'track' | 'filter' | 'log' | 'about'
+export type SettingsTabId = 'general' | 'game' | 'hotkeys' | 'startup' | 'price-check' | 'stash' | 'chat' | 'recognition' | 'timer' | 'guide' | 'regex' | 'dust' | 'boss' | 'atlas' | 'track' | 'market' | 'filter' | 'log' | 'about'
 /** 已不存在的分頁 id(`stash-chat` 拆成倉庫 / 聊天指令) */
 export type LegacySettingsTabId = 'stash-chat'
 
@@ -726,6 +740,8 @@ export interface HostApi {
   onOcrRegionPick: (cb: (target?: OcrRegionPickTarget) => void) => () => void
   /** WP-R2:符文塑形自動查價的掃描結果(只有 overlay 會收到)。 */
   onRuneshapeScanResult?: (cb: (e: RuneshapeScanEvent) => void) => () => void
+  /** PoE2 通貨標價的掃描結果(只送 overlay) */
+  onLabelScanResult?: (cb: (e: LabelScanEvent) => void) => () => void
   /** WP-R2:回報查價面板 / 設定 / 框選層是否開著(符文塑形:任一開著 → 暫停;褻瀆:設定 / 框選層才暫停);預覽端 no-op。 */
   runeshapeUiState?: (s: RuneshapeUiState) => void
   /** 第五輪 30.4:回報 overlay 上有沒有東西要畫(main 據此閒置隱藏 overlay 視窗);預覽端 no-op。 */

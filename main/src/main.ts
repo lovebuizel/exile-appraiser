@@ -42,7 +42,7 @@ import { RevealScan } from './ocr/reveal-scan'
 import { runOcrSelftest, runRuneshapeSelftest } from './ocr/selftest'
 import { loadLocateIndex } from './ocr/locate-data'
 import { ocrLangFor, textLangFor } from './ocr/ocr-lang'
-import { createOverlayClientCapture, displayPhysRect, toScanCapture } from './ocr/capture'
+import { createOverlayClientCapture, displayPhysRect, recognizeBitmap, toScanCapture } from './ocr/capture'
 import { captureBenchMode, reminderDevOptions } from './cli-flags'
 import {
   RegexShareInbox, RegexShareStartupGate, findRegexShareArg, hasRegexShareArg, regexShareTarget, resolveRegexShareArg, stripRegexShareArgs,
@@ -60,6 +60,7 @@ import { filterSyncBaseFrom } from './filter-sync/core'
 import { filterSyncToast } from './filter-sync/notice'
 import { filterSyncFetch } from './http'
 import { DEFAULT_SCAN_INTERVAL_MS, RuneshapeScan } from './ocr/runeshape-scan'
+import { DEFAULT_LABEL_INTERVAL_MS, LabelScan } from './ocr/label-scan'
 import { StashScan } from './ocr/stash-scan'
 import { DEFAULT_CLIENT_LOGS, GameLogWatcher, resolveClientLogPath } from './game-log'
 import { readGuideLog } from './guide-log'
@@ -711,7 +712,7 @@ async function runToastSelftest (out: string): Promise<number> {
     const target: ReminderTarget = {
       version: argValue('--toast-update-version=') ?? '0.2.0',
       action: updateArg as ReminderAction,
-      url: 'https://github.com/Hsiung-Shao/exile-appraiser/releases',
+      url: 'https://github.com/lovebuizel/exile-appraiser/releases',
       autoUpdate: !process.argv.includes('--toast-update-manual')
     }
     const r = showUpdateReminder(reminderMessage(toastLang(argValue('--toast-lang=')), target), {
@@ -949,6 +950,8 @@ if (!skipStartup) app.whenReady().then(() => {
   // eslint-disable-next-line prefer-const
   let runeshapeScan: RuneshapeScan
   // eslint-disable-next-line prefer-const
+  let labelScan: LabelScan
+  // eslint-disable-next-line prefer-const
   let stashScan: StashScan
   const revealScan = new RevealScan({
     config: () => ({
@@ -959,7 +962,7 @@ if (!skipStartup) app.whenReady().then(() => {
     }),
     env: scanEnv,
     hotkeyHold,
-    ocrBusy: () => runeshapeScan.busy,
+    ocrBusy: () => runeshapeScan.busy || labelScan.busy,
     capture: scanCapture,
     locateOcr: sharedLocateOcr,
     // 面板定位 / 判定用 tiers.json 的模板 skeleton(第一次掃描才讀;第 22 步:每種語言各一份)
@@ -983,13 +986,33 @@ if (!skipStartup) app.whenReady().then(() => {
     env: scanEnv,
     hotkeyHold,
     textLang: ocrTextLang,
-    ocrBusy: () => revealScan.busy,
+    ocrBusy: () => revealScan.busy || labelScan.busy,
     capture: scanCapture,
     locateOcr: sharedLocateOcr,
     drawPending: () => scanMask.pending(Date.now()),
     send: (ev) => {
       if (ev.reason === 'rows') scanMask.noteSent('rune', ev.seq, Date.now())
       send('runeshape-scan-result', ev)
+    }
+  })
+  // PoE2 通貨標價:地上掉落物 / 通貨交易所 NPC 面板的物品名(整個 client;與褻瀆 / 符文共用 WinOcr,對方忙碌就丟 tick)
+  labelScan = new LabelScan({
+    config: () => ({
+      enabled: hostCfg?.labelPricesEnabled === true,
+      game: hostCfg?.game ?? 'poe1',
+      region: null,
+      intervalMs: hostCfg?.labelPricesIntervalMs ?? DEFAULT_LABEL_INTERVAL_MS
+    }),
+    env: scanEnv,
+    hotkeyHold,
+    textLang: ocrTextLang,
+    ocrBusy: () => revealScan.busy || runeshapeScan.busy,
+    capture: scanCapture,
+    recognize: (bmp, scale) => recognizeBitmap(bmp, scale, winOcr),
+    drawPending: () => scanMask.pending(Date.now()),
+    send: (ev) => {
+      if (ev.reason === 'rows') scanMask.noteSent('label', ev.seq, Date.now())
+      send('label-scan-result', ev)
     }
   })
   // PoE1 倉庫價格疊層:游標停在哪一格(只在疊層顯示中 + 遊戲前景時輪詢;不裝掛鉤、不送輸入)
@@ -1040,15 +1063,16 @@ if (!skipStartup) app.whenReady().then(() => {
     revealScan.start(0)
     runeshapeScan.start(DEFAULT_SCAN_INTERVAL_MS / 2)
     stashScan.start(DEFAULT_SCAN_INTERVAL_MS / 4)
-    poeWindow?.on('active-change', () => { revealScan.poke(); runeshapeScan.poke(); stashScan.poke(); stashCursor.refresh() })
+    labelScan.start(DEFAULT_SCAN_INTERVAL_MS * 3 / 4)
+    poeWindow?.on('active-change', () => { revealScan.poke(); runeshapeScan.poke(); labelScan.poke(); stashScan.poke(); stashCursor.refresh() })
     // 第 30.2 步:被擋下時不再每秒重排(10 秒保底;停用 / 不是 PoE2 不排)→ 會改變 scanBlock 結果的視窗事件要叫醒。
     // wake() 只在目前被擋下時才立刻重看,正常掃描中不插 tick(拖動視窗時 moveresize 很密)
-    const wakeScans = () => { revealScan.wake(); runeshapeScan.wake(); stashScan.wake() }
+    const wakeScans = () => { revealScan.wake(); runeshapeScan.wake(); labelScan.wake(); stashScan.wake() }
     poeWindow?.onAttach(wakeScans)
     poeWindow?.onDetach(wakeScans)
     poeWindow?.onMoveresize(wakeScans)
   }
-  app.on('will-quit', () => { revealScan.stop(); runeshapeScan.stop(); stashScan.stop(); stashCursor.stop() })
+  app.on('will-quit', () => { revealScan.stop(); runeshapeScan.stop(); labelScan.stop(); stashScan.stop(); stashCursor.stop() })
 
   // 熱鍵被別的程式佔用 → 設定頁更新 + 右下角提示(同一組只提示一次;恢復後再被佔用會再提示)
   let takenToasted = ''
@@ -1721,6 +1745,7 @@ if (!skipStartup) app.whenReady().then(() => {
       sharedLocateOcr.clear()
       revealScan.ocrLangChanged()
       runeshapeScan.ocrLangChanged()
+      labelScan.ocrLangChanged()
     }
     if (regionPicked) void notifyOcrLangMissing()
     // 開關 / 區域 / 間隔改了 → 立刻重新判斷(停用時即時清徽章;區域改了差分基準的鍵就不同,自然重看)
@@ -1730,6 +1755,7 @@ if (!skipStartup) app.whenReady().then(() => {
       lastScanKey = scanKey
       revealScan.poke()
       runeshapeScan.poke()
+      labelScan.poke()
       stashScan.poke()
     }
     if (cfg.uiLanguage === 'en' || cfg.uiLanguage === 'cmn-Hant' || cfg.uiLanguage === 'cmn-Hans') rebuildTrayMenu(cfg.uiLanguage)
@@ -1981,6 +2007,7 @@ if (!skipStartup) app.whenReady().then(() => {
     }
     revealScan.poke()
     runeshapeScan.poke()
+    labelScan.poke()
     return r
   }
 
@@ -2414,7 +2441,7 @@ if (!skipStartup) app.whenReady().then(() => {
       }
     },
     // renderer 回報查價面板 / 設定 / 框選層開著(符文塑形任一 → 暫停;褻瀆只看設定 / 框選層);send 一律不開放給預覽
-    'runeshape-ui-state': { kind: 'send', fn: (_ctx, s: RuneshapeUiState) => { lastUiState = s; runeshapeScan.setUiState(s); revealScan.setUiState(s); stashScan.setUiState(s) } },
+    'runeshape-ui-state': { kind: 'send', fn: (_ctx, s: RuneshapeUiState) => { lastUiState = s; runeshapeScan.setUiState(s); revealScan.setUiState(s); labelScan.setUiState(s); stashScan.setUiState(s) } },
     // 第五輪 30.4:renderer 回報 overlay 上有沒有東西要畫(閒置隱藏 overlay 視窗);預覽分頁畫的不在遊戲上 → 不開放
     'overlay-content': {
       kind: 'send',
@@ -2436,11 +2463,12 @@ if (!skipStartup) app.whenReady().then(() => {
         if (rep.source === 'rune' && rep.seq != null && rep.unread?.length) runeshapeScan.reportUnread(rep.seq, rep.unread)
         revealScan.drawSettled()
         runeshapeScan.drawSettled()
+        labelScan.drawSettled()
         // 倉庫價值:只有 peek(收起徽章)的 ack 才排重看(延後一個遮罩保留期);游標換格後等這份報告才讀數量
         if (rep.source === 'stash') stashScan.maskReported(rep)
         // code review 第 B 批:renderer 沒畫出最近的 rows(資料當時沒載好 / 世代改了)→ 該掃描下一 tick 重新 OCR 並照送
         // (倉庫層的資料不影響 main 送的內容 → 不處理 resend)
-        if (rep.resend && rep.source !== 'stash') (rep.source === 'reveal' ? revealScan : runeshapeScan).resendRows()
+        if (rep.resend && rep.source !== 'stash') (rep.source === 'reveal' ? revealScan : rep.source === 'label' ? labelScan : runeshapeScan).resendRows()
       }
     },
     // 設定頁顯示褻瀆自動辨識統計;預覽端不開放
