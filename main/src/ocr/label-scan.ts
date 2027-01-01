@@ -16,6 +16,7 @@ import {
 } from '../../../core/src/exchange'
 import { yieldToEvents } from '../hotkey-priority'
 import type { PhysRect } from './strategy'
+import type { OcrLine, OcrWord } from './WinOcr'
 import { CLEARING_BLOCKS, nextTickDelay, scanBlock, type ScanBlock, type ScanCapture, type ScanClock, type ScanConfig, type ScanEnv } from './panel-scan'
 
 export const DEFAULT_LABEL_INTERVAL_MS = 800
@@ -63,6 +64,11 @@ export async function loadLabelIndex (lang: LabelLang, baseDir: string = __dirna
     readData(`data/poe2/${lang === 'en' ? 'en' : 'cmn-Hant'}/items.ndjson`, baseDir)
   ])
   return buildLabelIndex(items, Object.keys((JSON.parse(ids) as { ids: Record<string, string[]> }).ids), lang)
+}
+
+/** 辨識結果 → 每段文字(除以倍率換回拼圖座標)。內建模型只給整行、沒有逐字(`words`)→ 整行當一段;拼圖一列只有一框,不會混到別框 */
+export function ocrPieces (lines: readonly OcrLine[], scale: number): Array<Box & { text: string }> {
+  return lines.flatMap((l): OcrWord[] => l.words?.length ? l.words : [l]).map(p => ({ text: p.text, x: p.x / scale, y: p.y / scale, w: p.w / scale, h: p.h / scale }))
 }
 
 export interface LabelScanDeps {

@@ -139,7 +139,7 @@
 
         <footer v-if="parsed || !isOverlay" class="bottombar">
           <button v-if="parsed" class="btn sm" data-action="paste-another" @click="reset">{{ t('ppz.paste') }}</button>
-          <template v-if="parsed?.isOk()">
+          <template v-if="parsed?.isOk() && !tooComplexShown">
             <button class="btn ghost sm" data-action="report-item" @click="reportItem">{{ t('ppz.report.item') }} ↗</button>
             <button class="btn ghost sm" data-action="report-copy" @click="copyItemReport">{{ t('ppz.report.copy') }}</button>
           </template>
@@ -201,6 +201,8 @@
     <label-prices v-if="isOverlay" />
     <!-- PoE1 倉庫價格疊層(碎片頁「一般」;呈現照符文徽章)。懸浮選單開著 = overlay 可互動 → 本頁價值卡可拖曳(H2) -->
     <stash-prices v-if="isOverlay" :interactive="floatMenuOpen" />
+    <!-- PoE2 祭祀面板(恩賜之物)價格徽章 -->
+    <ritual-prices v-if="isOverlay" :interactive="floatMenuOpen" />
     <!-- 2026-11-09:計時器(移植 APT 碼表;懸浮選單開著時可拖曳、按按鈕) -->
     <timer-widget v-if="isOverlay" :interactive="floatMenuOpen" />
     <!-- 2026-12-06 章節助手(只 PoE1;顯示條件在元件內) -->
@@ -241,7 +243,6 @@ import GuideCard from './overlay/GuideCard.vue'
 import { guideAction } from './overlay/guide-state'
 import { guideLogEvent, syncGuideLog } from './overlay/guide-todo'
 import type { ItemTextLanguage } from '@exile-appraiser/core/games/adapter'
-import { TRADE_PATHS } from '@exile-appraiser/core/realm'
 import UiErrorBox from '@/web/ui/UiErrorBox.vue'
 import ErrorBoundary from './ui/ErrorBoundary.vue'
 import BgLayer from './ui/BgLayer.vue'
@@ -254,6 +255,7 @@ import RuneshapePrices from './overlay/RuneshapePrices.vue'
 import LabelPrices from './overlay/LabelPrices.vue'
 import { usePriceBook } from './background/price-book'
 import StashPrices from './overlay/StashPrices.vue'
+import RitualPrices from './overlay/RitualPrices.vue'
 import RegexBookmarkBar from './regex/RegexBookmarkBar.vue'
 import RegexQuickPanel from './regex/RegexQuickPanel.vue'
 import FloatMenu from './overlay/FloatMenu.vue'
@@ -265,7 +267,7 @@ import { overlayContentKey, overlayContentOf, overlayLayers } from './overlay/ov
 import type { LegacySettingsTabId, SettingsTabId } from '@ipc/types'
 import { AppConfig } from './Config'
 import { Host } from './background/IPC'
-import { openTradeSite } from './trade-site'
+import { openTradeCheck, openTradeSite } from './trade-site'
 import { useLeagues } from './background/Leagues'
 import { useRateLimitWait } from './background/rate-limit-wait'
 import { useRatePairs } from './overlay/use-rate-pair'
@@ -274,6 +276,7 @@ import { REALMS, isSupportedCombination } from '@exile-appraiser/core/realm'
 import { reloadPhase, reloadError, retryReload } from './loadState'
 import { reportIssue, copyIssueReport, reportStatus, type ReportContext } from './report'
 import { REPORT_INLINE_KEY, inlineReportError } from './report-inline'
+import { tooComplexShown } from './trade-error'
 import { regexView, settingsTab } from './settings/tabState'
 import { resolveSettingsTab } from './settings/settings-tabs'
 import { createBackdropGuard } from './settings/settings-window-geom'
@@ -287,7 +290,7 @@ const PANEL_WIDTH_EM = 28.75
 const LEGACY_FS_SCALE = 1.23
 
 export default defineComponent({
-  components: { UiErrorBox, ErrorBoundary, BgLayer, ReportUpdateDialog, SettingsWindow, OcrBadges, OcrRegionPicker, RuneshapePrices, LabelPrices, StashPrices, RegexBookmarkBar, RegexQuickPanel, FloatMenu, TimerWidget, GuideCard, MapCheckLayer, DustValue, RateBoxes },
+  components: { UiErrorBox, ErrorBoundary, BgLayer, ReportUpdateDialog, SettingsWindow, OcrBadges, OcrRegionPicker, RuneshapePrices, LabelPrices, StashPrices, RitualPrices, RegexBookmarkBar, RegexQuickPanel, FloatMenu, TimerWidget, GuideCard, MapCheckLayer, DustValue, RateBoxes },
   setup () {
     const { t, te } = useI18n()
     const leagues = useLeagues()
@@ -353,7 +356,7 @@ export default defineComponent({
 
     // 上游元件用 inject('builtin-browser') 開交易站網頁(錯誤框「瀏覽器」、builtinBrowser 時 TradeLinks 主鈕)。
     // 一律交給 openTradeSite:預設系統瀏覽器(同「交易」鈕的 Host.openExternal,使用者已登入);
-    // 以前這裡直接開 Host.openCaptcha(沒有登入狀態的 Electron 視窗)。Cloudflare 驗證另有「開啟驗證視窗」鈕。
+    // 以前這裡直接開 Host.openCaptcha(Electron 視窗,多數人沒在那裡登入)。Cloudflare 驗證另有「開啟驗證視窗」鈕。
     provide('builtin-browser', openTradeSite)
     // 就地回報(2026-10-08):未解析詞綴 / 查價錯誤框旁的回報鈕(移植元件經 ui/ReportInline.vue inject)
     provide(REPORT_INLINE_KEY, {
@@ -814,6 +817,7 @@ export default defineComponent({
       retryReload,
       copied,
       reportMessage: reportNotice,
+      tooComplexShown,
       reportItem () { void reportIssue(itemReportContext()) },
       copyItemReport () { void copyIssueReport(itemReportContext()) },
       reportParseError () {
@@ -861,9 +865,7 @@ export default defineComponent({
         parsed.value = null
         pasteText.value = ''
       },
-      openCaptcha () {
-        void Host.openCaptcha(`https://${REALMS[AppConfig().realm].host}${TRADE_PATHS[AppConfig().game].web}`)
-      }
+      openCaptcha: openTradeCheck
     }
   }
 })

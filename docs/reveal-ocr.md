@@ -16,32 +16,21 @@ PoE2 靈魂之井的「三選一」揭露面板無法複製文字。擷取遊戲
 - **符文塑形**:見 `docs/runeshape.md`「辨識語言獨立設定」。
 - 台服不受影響(只有繁中客戶端、預設 follow = 繁中);使用者手動選 English 辨識也照做。
 
-## OCR 行程起不來(2026-12-28)
+## 內建模型與起不來時(2026-12-29)
 
-使用者回報 `exit 1` 一天 4398 次:`PSModulePath` 被別的程式改掉,PowerShell 5.1 載入不了 `Microsoft.PowerShell.Utility`(`CouldNotAutoloadMatchingModule`),OCR、手把、Ctrl 偵測、字體清單全部失效。
+使用者裁定「拔掉任何會呼叫 Windows OCR 和 PowerShell 的呼叫」:以前的問題(缺語言包、`PSModulePath` 被改掉、系統檔案損壞、防毒擋 `spawn EPERM`)都出在這兩樣。
+守門 `main/test/no-powershell.test.ts`(掃整個程式、介面、安裝檔)。
 
-- 每支 PowerShell 腳本開頭把模組路徑設成 Windows 內建的資料夾(`main/src/ps-modules.ts`;`win-ocr.ps1`、`ocr-pack.ps1` 各有同一行)。**新增會啟動 PowerShell 的地方要一起帶**(守門 `main/test/ps-modules.test.ts`,用壞的路徑實跑)。
-- 就緒前就失敗:第二次馬上再試,之後隔 30 秒、5 分鐘(`START_RETRY_MS`);按「重新檢查」、換語言或成功就歸零。
-- 設定頁依 `reason` 顯示實際原因(模組載入不了 / 被限制執行 / Windows 沒有 OCR 元件),不再一律說缺語言包。
-
-## 缺 OCR 語言包(2026-12-25)
-
-使用者回報(記錄截圖:`[ocr] 無法啟動:lang-missing 已安裝 en-GB` 一直重複):英文 Windows 沒有繁中 OCR 語言包,辨識完全不會動;遊戲裡沒有任何說明,按繼續熱鍵還顯示「已啟動」,重框區域也沒用。
-
-- **必要檢查**(使用者要求):每次啟動檢查一次(`main.ts` `checkOcrPackAtStartup`,條件 `needsOcrPack`:PoE2 + overlay + 褻瀆或符文至少開一種;PoE1 倉庫價格不用 OCR)。等啟動提示收掉才查;缺語言包就在右下角提示(`ocrLangMissingToastMessage`),**遊戲在前景時先不跳,切出遊戲才顯示**。關掉「啟動提示」的人不做這個檢查。
-- **操作後的提示**:按熱鍵繼續褻瀆 / 符文辨識、或框了新的區域(`ocrRegionPicked`)後再查一次,缺就提示。每次掃描失敗不提示。
-- **設定頁**(`OcrInstallRow.vue`,只 PoE2):缺語言包時狀態列下方只有「一鍵安裝…語言包」與一句說明;已安裝時不多顯示。安裝失敗才出現「開啟 Windows 語言設定」(IPC `open-language-settings`,固定開 `ms-settings:regionlanguage`,`preview: false`)。原本的手動步驟使用者嫌太多,已移除(2026-12-25)。
-- **一鍵安裝**(使用者要求;`main/src/ocr/install-pack.ts`,IPC `ocr-install-pack`):跳一次 UAC,使用者按「是」後執行 `Add-WindowsCapability`(從 Windows Update 下載,只裝 OCR)。UAC 省不掉:安裝 Windows 功能一定要系統管理員權限。裝哪一個由 main 依辨識語言決定,指令寫死、不收 renderer 參數。結果用結束碼傳回:裝好 → 自動重新檢查並恢復掃描;按「否」、要重新開機、失敗(附 Windows 錯誤碼,例 `0x800f0954` = 公司的更新政策擋住)各有說明。
-- **Windows 不在 C: 時要另外複製(2026-12-27,使用者回報裝好、重開機仍「缺少語言包(已安裝:—)」)**:`Windows.Media.Ocr.dll` 寫死從 `C:\Windows\OCR` 讀語言資料(本機檢查 DLL 內字串;微軟 PowerToys Text Extractor 的 Troubleshooting 也寫要複製),系統槽是 D: 等其他槽時一種語言都偵測不到。一鍵安裝與安裝檔在提權那一段裝完後,把 `%SystemRoot%\OCR\<語言>` 複製過去(已經有的不覆蓋;`COPY_OCR_DATA`)。裝好仍偵測不到 → 記錄一行 `[ocr] 語言包裝好了但偵測不到:Windows 在 …`(兩個位置各有哪些語言)。**待使用者實機確認**(手邊沒有 Windows 不在 C: 的電腦)。
-- **自己選語言包資料夾(2026-12-27,使用者要求)**:Windows 一種語言都沒回報(正常至少一種)、或安裝失敗 / 裝了仍偵測不到時,多一顆「選擇語言包資料夾…」(IPC `ocr-pick-folder`,`preview: false`,路徑只來自 main 開的對話框)。可選 Windows 槽 / `Windows` / `OCR` / 語言資料夾,`findOcrData` 確認有該語言的 `MsOcrRes.orp` → 跳 UAC → 只複製這一個檔到 `C:\Windows\OCR\<語言>`(`copyScript`,路徑以 base64 帶入)。Windows 的元件不能指定讀取位置,所以選好是「複製過去」不是「改讀那裡」。
-- **缺語言包時兩張辨識卡片顯示「缺少語言包」**(`ocr-pack-state.ts`),不再顯示綠色「尋找中」。
-
-- **安裝檔也會裝**(使用者要求;`main/build/ocr-pack.ps1` + `installer.nsh` `eaOcrPack`):自己執行安裝檔時檢查一次,缺就問要不要裝,按「是」後跳 UAC、由 Windows 下載(最多等 10 分鐘,沒裝好也不影響程式安裝)。語言依現有設定檔的辨識語言,沒有設定檔 = 繁中。靜默安裝(自動更新)不檢查。語言包是 Windows 元件、跟著系統版本,不能直接包進安裝檔。
-- **重新檢查**不沿用 30 秒內的缺包結果(`WinOcr.available({ fresh: true })`),剛裝好按下去就有結果。
-- **記錄**寫明需要哪一個:`無法啟動:lang-missing 需要 zh-Hant-TW,已安裝 en-GB`。
-- **英文地區不挑**:本機實測 Windows 只裝 `en-US` 時要 `en-GB` 會給 `en-US` 引擎;`win-ocr.ps1` 另有退路,要英文而建不出引擎時用任何已安裝的 `en-*`。中文不退(簡中引擎讀不了繁中)。`ready.lang` 是實際用的語言包。
-- 系統管理員 PowerShell 也能裝:`Add-WindowsCapability -Online -Name "Language.OCR~~~zh-TW~0.0.1.0"`(英文 `en-US`)。
-- 提示截圖:`--toast-selftest <png> --toast-ocr-missing=zh|en [--toast-lang=en]`。
+- Windows 只用內建模型(Rust 模組 `native/ocr`,napi-rs + `oar-ocr` + PP-OCRv6 small,只用 CPU;`main/src/ocr/rust-ocr.ts`):一個模型讀繁中與英文,**不需要語言包**,沒有別的退路。
+  - 建置:`npm run build-ocr`(`npm run package` 會先跑;Rust 1.95 + Visual Studio C++)→ `main/dist/ocr/`(安裝版 `resources/ocr/`,放 asar 外面)。模型不進 git,來源與 sha256 在 `native/ocr/models.json`。沒建置就沒有 OCR(設定頁顯示起不來),其他功能照常。
+  - 模型不需要放大(`maxScale: 1`);文字框比 Windows 的高約 1.3 倍 → `tighten` 收緊,否則分組的行距比例會錯;偶爾讀成簡體字(「辅助」)→ `toTraditional`(對照由遊戲繁中用字產生)。偵測長邊 1280(1600 結果相同、CPU 近兩倍)。
+  - 用量(16 執行緒的電腦,4 緒):面板區約 70 ms、整個 2560×1440 約 0.2 秒;CPU 時間約是 Windows OCR 的 4–8 倍、記憶體約 0.5 GB(Windows OCR 約 0.15 GB)。執行緒 = 核心數 ÷ 4、上限 4,優先權低於一般,閒置 10 分鐘結束。
+  - 準度:`poe2/test/ocr-model-fixtures.test.ts`(15 張真實截圖,對人工核對的答案;換模型後 `node scripts/ocr-fixture.mjs --set all --with-locate` 重產)。既有的 `*.ocr.json` 是 Windows OCR 的結果,比對規則的測試仍在用。
+- 起不來(檔案被防毒刪除 / 封鎖等)→ `reason: 'model-load'`:設定頁說明加入排除清單後重裝,辨識卡片顯示「OCR 無法使用」;PoE2 啟動時與按繼續 / 框區域後各檢查一次,失敗跳提示(`ocrFailedToastMessage`,截圖 `--toast-selftest <png> --toast-ocr-failed`)。
+- 重試間隔 0 / 30 秒 / 5 分鐘(`START_RETRY_MS`);辨識中連續當掉 3 次停 5 分鐘;按「重新檢查」、換語言或成功就歸零。
+- 其他原本用 PowerShell 的功能改成直接呼叫 Windows(koffi):Ctrl 偵測、字體清單、遊戲程式路徑在 `main/src/win-native.ts`;手把在子行程 `gamepad-worker.ts`(`gamepad-native.ts`);視窗標題 `windowing/window-titles.ts`。安裝程式改用 tasklist(`installer.nsh`)。
+- 更新套件 `electron-updater` 自帶的簽章驗證會用 PowerShell → 打包時換掉(`main/build/updater-verifier.mjs`),套件原檔也不放進安裝檔。現在沒有簽章,更新照舊比對 sha512;換上的一律拒絕,**以後加簽章要先在那裡補上驗證**,否則更新會被擋下。
+- 下面各節提到語言包、WinRT、PowerShell 的是 2026-12-29 以前的紀錄。
 
 ## 英文客戶端(第 22 步,2026-10-02)
 
@@ -488,7 +477,7 @@ log:擷取有遮到東西時,掃描結果那行多「遮掉自己的徽章 N 塊
 | 段 | 檔案 | 做什麼 |
 |---|---|---|
 | 熱鍵 | `main/src/Shortcuts.ts` | 動作 `ocr-reveal`(`hotkeyOcrReveal`);`trigger` 最前面分支,只呼叫 `onOcrReveal` |
-| 擷取 | `main/src/ocr/capture.ts` + `overlay-shot.ts`(+ 第 18 步 `scan-mask.ts`:擷取後遮掉我們自己的徽章 / 提示再 OCR / 差分,見「遮掉自己畫的東西」) | **第 17 步起先用 overlay 原生 `OverlayController.screenshot()`**(只抓 attach 的遊戲 client,同步約 20 ms;throw / 尺寸不符 / 全黑才退回下面這條,見「擷取改用 overlay 原生 `screenshot()`」);後援:`desktopCapturer.getSources({ types: ['screen'], thumbnailSize: 該螢幕實體像素 })` → 用 `GameWindow.bounds`(client 區螢幕實體像素)減螢幕原點(`display.nativeOrigin`,沒有就 DIP × scaleFactor)裁出 client 區 |
+| 擷取 | `main/src/ocr/capture.ts` + `overlay-shot.ts`(+ 第 18 步 `scan-mask.ts`:擷取後遮掉我們自己的徽章 / 提示再 OCR / 差分,見「遮掉自己畫的東西」) | **第 17 步起先用 overlay 原生 `OverlayController.screenshot()`**(只抓 attach 的遊戲 client,同步約 20 ms;throw / 尺寸不符 / 全黑才退回下面這條,見「擷取改用 overlay 原生 `screenshot()`」);後援:`desktopCapturer.getSources({ types: ['screen'], thumbnailSize: 該螢幕實體像素 })` → 用 `GameWindow.bounds`(client 區螢幕實體像素)減螢幕原點(`displayRect`:Windows 問 `screen.dipToScreenRect`)裁出 client 區 |
 | 前處理 | `capture.ts` `prepareRect()` / `rectRecognizer()` | 可選 `ocrRegion`(client 比例,`strategy.ts` `regionSearchRect` 以 client 尺寸換算再減擷取偏移)= 優先搜尋範圍 → 依下一列選的矩形裁切 → 放大(`×1` 或 `s = min(3, floor(9000 / max(w, h)))`:1080p / 1440p 3×、4K 2×;WinRT `MaxImageDimension` = 10000)→ `nativeImage.resize({ quality: 'best' })` → **JPEG q95**(`toPNG` 對 5760×3240 要 1.3–1.6 秒,JPEG 約 0.1 秒;逐字結果相同) |
 | 選範圍 | `main/src/ocr/strategy.ts` `recognizeRegionFirst` / `smartRecognize` + `poe2/src/desecration/ocr-locate.ts` | 有框選區域 → 先只在區域內跑、找不到再整張(WP-S2,見「框選辨識區域」);每一輪都是**兩段式**:快取區 ×3 → 整張 ×1 定位 + 面板區 ×3 → 整張 ×3(見下節) |
 | OCR | `main/src/ocr/win-ocr.ps1` + `WinOcr.ts` | 常駐 PowerShell 5.1 + WinRT `Windows.Media.Ocr`(`zh-Hant-TW`;第 22 步起依客戶端語言,英文 → `en-US`,`WinOcr.setLang`);`-EncodedCommand` 傳腳本(stdin 留給資料);協定見 ps1 檔頭(2026-10-01 第 7 步起影像寫暫存檔送路徑、runtime 不要 words,見「擷取與 OCR 傳輸」);單張逾時 8 秒 / 崩潰 → 下一次自動重啟;閒置 10 分鐘結束;缺語言包的結果記 30 秒 |
@@ -515,7 +504,7 @@ log:擷取有遮到東西時,掃描結果那行多「遮掉自己的徽章 N 塊
 - **定位(`ocr-locate.ts`,main 經 esbuild 打包)**:與 renderer 同一套正規化 + skeleton(`ocr-text.ts`,兩邊共用),對 `tiers.json` 的模板 skeleton(`text.zh` 394 個 + `text.zhVariants` 其他寫法 = 706 個)做精確 / 模糊(Levenshtein ≥ 0.85、長度差 ≤ 2)命中;
   自己對不上、接下一行才對上的折行兩行都算命中。**只回答「像不像詞綴」**,不看數值範圍、不分 entry、不推 Tier(那些仍在 renderer)。
   命中行依 y 成簇(相鄰中心距 ≤ 6 × 行高、x 中心對齊),採用所有 ≥ 2 行的簇(畫面上另有詞綴簇,例如背包物品浮窗,一起框進來——寧可框大也不框錯,挑面板是 renderer 的事);沒有 ≥ 2 行的簇就用全部命中行。
-- **外擴**:水平每邊 `max(0.75 × 框寬, 8 × 行高)`(= 至少 1.5 倍半寬;最長的詞綴行可能比認出的行寬很多)、垂直每邊 `max(3 × 行高, (14 × 行高 − 框高) / 2)`(只認出 1–2 行時仍蓋得住 3 組 × 最多 3 行),夾在搜尋範圍內。
+- **外擴**:水平每邊 `max(0.75 × 框寬, 8 × 行高)`(= 至少 1.5 倍半寬;最長的詞綴行可能比認出的行寬很多)、垂直每邊 `max((3 + 5 × 少讀到的組數) × 行高, (14 × 行高 − 框高) / 2)`(只認出 1–2 組時仍蓋得住 3 組),夾在搜尋範圍內。
 - **`checkRegion`**(cached 與第 2 段的驗收):≥ 2 行像詞綴,且命中框離範圍每個邊 ≥ 1 個行高(該邊本來就是搜尋範圍邊界時不算)。貼邊 = 面板可能有一部分在框外 → 換下一條路。
 - **資料**:main 讀 `data/poe2/desecration/tiers.json`(`locate-data.ts`:打包後在 app 根目錄 `data/…`,renderer build 複製進去;開發 / selftest 讀 repo 根的 `data/`),第一次按熱鍵才讀(1.4 MB,解析 + 建索引約 17 ms)。
   選這個而不是「CJK + 數字」啟發式:真的對上模板才不會被小地圖、金幣、堆疊數、背包物品名誤導;代價只是 main 多讀一次資料檔。讀不到 → 只走 full(記一次 log)。
@@ -641,7 +630,7 @@ log:擷取有遮到東西時,掃描結果那行多「遮掉自己的徽章 N 塊
 | 樣本貼在 1920×1080 假 client | 3× | 143 ms | 610 / 558 ms | 7 行全對 |
 | 樣本貼在 2560×1440 假 client | 3× | 219 ms | 849 / 576 ms | 7 行全對 |
 
-PowerShell 行程第一次啟動約 0.3–1.8 秒(之後常駐)。
+OCR 子行程第一次啟動約 0.1 秒(之後常駐);退回 PowerShell 時約 0.3–1.8 秒。
 
 ### 兩段式實測(2026-09-30,`--ocr-selftest`,真實全螢幕 `well-of-souls-fullscreen-02` 2000×1125)
 
@@ -675,7 +664,7 @@ PowerShell 行程第一次啟動約 0.3–1.8 秒(之後常駐)。
 
 ## 隱私
 
-OCR 使用 Windows 內建辨識,在本機執行;截圖只在記憶體裡傳給本機 PowerShell 行程,不存檔、不上傳。
+OCR 使用 Windows 內建辨識,在本機執行;截圖經本機暫存檔交給本機的 OCR 子行程,讀完就刪、不上傳。
 
 ## 待使用者親測
 

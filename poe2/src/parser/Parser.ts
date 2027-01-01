@@ -288,9 +288,10 @@ function itemTextToSections(text: string) {
   // exile-appraiser: 句型自己帶「+」而數值是負的(「每級使所有能力值+-1」,GitHub issue #227 #228)→ 只留負號
   text = text.replace(/\+-(?=\d)/g, "-");
   const lines = text.replace(/\[(?:[^[\]|\r\n]*\|)?([^[\]|\r\n]+)\]/g, "$1").replace(/[\u200b\u200c\u200d\ufeff]/g, "").split(/\r?\n/);
-  // exile-appraiser: 名牌區名稱後面的「‹…›」(「深淵之喚 ‹3.6C›」,GitHub issue #136;遊戲的物品標記,不是名稱)→ 去掉
+  // exile-appraiser: 名牌區名稱後面的價格「‹…›」(「深淵之喚 ‹3.6C›」,GitHub issue #136)與「=數字+單位」(「塔薩里奧的律動=3.07E」,
+  // issue #235)不是名稱 → 去掉。沒有任何物品名稱帶「=」
   for (let i = 0; i < lines.length && lines[i] !== "--------"; i++) {
-    lines[i] = lines[i].replace(/\s*‹[^›]*›$/, "");
+    lines[i] = lines[i].replace(/\s*(?:‹[^›]*›|=\s*\d[\d.,]*\s*[A-Za-z]{0,4})$/, "");
   }
   for (let i = 0; i < lines.length; i++) {
     // exile-appraiser: 技能等級被加過時賦予技能那行多印「 (最大等級 N)」(GGPK clientstrings2 ItemDisplayGrantsSkillModified
@@ -1248,19 +1249,8 @@ function parseWeapon(section: string[], item: ParsedItem) {
     parseQualityNested(section, item);
   }
 
-  if (item.rarity === "Unique") {
-    // undo everything
-    item.weaponELEMENTAL = undefined;
-    item.weaponAS = undefined;
-    item.weaponPHYSICAL = undefined;
-    item.weaponCOLD = undefined;
-    item.weaponLIGHTNING = undefined;
-    item.weaponFIRE = undefined;
-    item.weaponCRIT = undefined;
-    item.weaponRELOAD = undefined;
-    item.weaponSPIRIT = undefined;
-  }
-
+  // exile-appraiser: 2026-12-29 上游在這裡把傳奇的武器數值整組清掉 → DPS / 攻速 / 暴擊沒得篩(使用者回報「二元性」;
+  // 同名傳奇有普通 / 符鍛 / 符煉底材,基礎數值不同)。保留,篩選列預設不勾(item-property.ts)
   return isParsed;
 }
 

@@ -38,6 +38,22 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "版號 $version"
 
+      # 內建辨識模組(native/ocr)要用 Rust 編譯,`npm run package` 會先編;版本照 rust-toolchain.toml
+      - name: 裝 Rust
+        working-directory: native/ocr
+        run: |
+          version=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$version" --profile minimal --no-self-update
+          cargo --version
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            native/ocr/target
+            native/ocr/models
+          key: ocr-${{ runner.os }}-${{ hashFiles('native/ocr/**/*.rs', 'native/ocr/Cargo.*', 'native/ocr/*.json', 'native/ocr/rust-toolchain.toml') }}
+
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

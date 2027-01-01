@@ -7,7 +7,7 @@ import {
   OVERLAY_IDLE_HIDE_DELAY_MS, OverlayIdleHider, describeOverlayContent, overlayContentWanted, overlayWanted, sanitizeOverlayContent
 } from '../src/windowing/overlay-idle'
 
-const NONE: OverlayContentState = { panel: false, settings: false, picker: false, reveal: false, rune: false, quick: false, menu: false, stash: false, timer: false, map: false, guide: false, label: false }
+const NONE: OverlayContentState = { panel: false, settings: false, picker: false, reveal: false, rune: false, quick: false, menu: false, stash: false, timer: false, map: false, guide: false, ritual: false, label: false }
 const withC = (k: keyof OverlayContentState): OverlayContentState => ({ ...NONE, [k]: true })
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 
@@ -240,7 +240,7 @@ describe('接線守門', () => {
     const arm = shortcuts.indexOf('this.clipboard.armItemRead()')
     expect(arm).toBeGreaterThan(before)
     expect(shortcuts.indexOf('this.sendCopy(', arm)).toBeGreaterThan(arm)
-    const cursor = shortcuts.lastIndexOf('screen.getCursorScreenPoint()', before)
+    const cursor = shortcuts.lastIndexOf('cursorDip()', before)
     expect(cursor).toBeGreaterThan(-1)
     expect(shortcuts.slice(cursor, before)).not.toMatch(/\bawait\b/)
   })

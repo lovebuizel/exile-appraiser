@@ -24,7 +24,7 @@
 1. 改 root、`main/package.json` 與各 workspace 的 `version`(`0.x.y` 語意版號:新功能升 minor、只有修正升 patch;見 CLAUDE.md 規則 4)
    → `npm run check-user-agent`(以實際 UA 打 GGG,必須全 200)。更新說明寫 `docs/release-notes/v<version>.md`(`--notes-file` 用它)。
 2. `npm test`、`npm run typecheck` 全綠。
-3. `npm run package` → 產物在 `main/dist/`(electron-builder 預設輸出目錄,`-p never` 不會上傳):
+3. `npm run package`(先編譯內建辨識模組:要 Rust 1.95 + Visual Studio C++,第一次約 2 分鐘)→ 產物在 `main/dist/`(electron-builder 預設輸出目錄,`-p never` 不會上傳):
    - `ExileAppraiser-Setup-<version>.exe`(nsis,可就地更新)
    - `ExileAppraiser-Setup-<version>.exe.blockmap`(差分下載用)
    - `latest.yml`(electron-updater 讀的版本資訊;`path` 指向 Setup.exe,檔名必須與上傳的資產名一致)
@@ -40,9 +40,20 @@
    ```
    - 不要用 `--prerelease` / `--draft`:electron-updater 的 GitHub provider 預設只看正式 Release。
    - 四個檔缺一不可:少了 `latest.yml` 客戶端永遠看不到新版;少了 `.blockmap` 只是退回完整下載。
+   - **Linux 測試版**(v0.9.14 起):另外上傳 `ExileAppraiser-<version>-linux-x64.AppImage`、`latest-linux.yml`、`install.sh`、`linux-beta-guide.md`(= `docs/linux.md`);打包方式見 `docs/linux.md`「建置」。
+     之後每一版都要附 AppImage 與 `latest-linux.yml`,少了 Linux 版檢查更新會失敗。
 6. 發完用舊版安裝檔驗一次:啟動與更新頁顯示「已下載 vX,下次開啟程式時自動更新」→ 托盤「結束」→ 再啟動會提示正在更新、關閉約一分鐘後自動開啟新版(從 v0.8.5 以前更新則是結束時就安裝)
    (右下角啟動提示第一行為「已更新至 vX,在背景執行中」)。
    ⚠ Release 建立後約 1 分鐘內,GitHub 的 `releases/latest` 可能仍回舊版(客戶端看到「沒有新版」),稍等再檢查。
+
+## 舊 CPU 用的辨識引擎(改了 `native/ocr` 才要做)
+沒有 AVX2 的電腦會從 Release `ocr-compat-<n>` 下載引擎(`main/src/ocr/compat-engine.ts`)。清單 `native/ocr/compat.json` 隨程式出貨,**對應的檔案要先上傳,程式才能發**。
+1. `scripts/build-ocr-compat.mjs` 的 `ID` 加一 → `node scripts/build-ocr-compat.mjs`(舊的 Release 不要刪、不要換檔,舊版程式還在用)。
+2. 使用者同意後上傳;**一定要 `--prerelease --latest=false`**,否則自動更新會把它當成最新版:
+   ```bash
+   gh release create ocr-compat-<n> --repo Hsiung-Shao/exile-appraiser --prerelease --latest=false \
+     --title "ocr-compat-<n>" --notes "舊 CPU 用的辨識引擎,程式會自動下載,不需要手動安裝。" native/ocr/target/compat-dist/*.br
+   ```
 
 ## 發版紀錄
 - **v0.1.0**:首個公開版本(2026-09-30 重新發佈;舊的 v0.1.0 Release / tag 已刪除重建)。
@@ -109,6 +120,13 @@
 - **v0.9.6**(2026-12-26 備妥):緊急修正 —— PoE1 命運卡等照「僅限商人」設定查、讀不到「文件 / 桌面」資料夾時照常啟動、遊戲以系統管理員執行時不再卡住。更新說明 `docs/release-notes/v0.9.6.md`。
 - **v0.9.7**(2026-12-27):傳奇詞綴骰到 0 改送「排除範圍外的」(`core/src/games/zero-roll.ts`,兩代)、issue #221(容差 0% 進位)#222(多行詞綴換行前後空白)、Windows 不在 C: 時的 OCR 語言包(複製到 `C:\Windows\OCR`)、OCR / 過濾器資料夾可自己選、回報前先確認最新版;#217 #218 只補樣本測試。選資料夾與 UAC 發版時還沒在真的缺語言包的電腦實測。更新說明 `docs/release-notes/v0.9.7.md`。
 - **v0.9.8**(2026-12-28):`PSModulePath` 壞掉時 OCR / 手把 / 字體仍可用(`main/src/ps-modules.ts`)、OCR 起不來退避並顯示原因、視窗偵測改 user32(koffi,新的原生套件)、issue #223–#228、插槽綁定增幅改查 `total_augment_sockets`。GPU 時脈升降的回報因果未證實。更新說明 `docs/release-notes/v0.9.8.md`。
+- **v0.9.9**(2026-12-29):PoE2 祭祀面板價格(合併 `feat/ritual-prices`,`docs/ritual-prices.md`)、符文徽章同時列兩個來源(`runeshapePriceShow`)、PoE2 傳奇武器數值可篩、PowerShell 腳本不用任何模組、語言包確定缺少才提示、issue #229 #231 #232(poe.ninja 分類網址兩代逐類核對);#233 重現不了、只補樣本。先出過測試版 0.9.9-test.1 給使用者實機確認。更新說明 `docs/release-notes/v0.9.9.md`。
+- **v0.9.10**(2026-12-29):祭祀面板熱修 —— 框選區域 `ritualRegion`、換畫面後不再一直重讀、最低顯示價值 `ritualMin`、重新辨識熱鍵一定有回應(`docs/ritual-prices.md`)。未在遊戲內實測就發佈(使用者指示)。更新說明 `docs/release-notes/v0.9.10.md`。
+- **v0.9.11**(2026-12-29,熱修):Windows 的 OCR 改用內建模型(`native/ocr`:oar-ocr + PP-OCRv6 small),移除 Windows OCR、語言包安裝與所有 PowerShell(含 electron-updater 的簽章驗證,`main/build/updater-verifier.mjs`);祭祀價格只留清單、由貴到便宜、可拖曳(`ritualListPos`)。測試版 0.9.11-test.5 使用者實測正常。更新說明 `docs/release-notes/v0.9.11.md`。
+- **v0.9.12**(2026-12-30):祭祀面板要讀得到「貢禮 / Tribute」才算(issue #234 #237 商店 / 商人倉庫誤判)、祭祀價格支援台服(只用台服通貨交易所均價)、探險與祭祀的交易所代號「通」→「市」、名稱後的「=3.07E」略過(#235;#236 的前綴「[10.33E]」是玩家另裝的功能造成,不處理)。測試版 0.9.12-test.2 使用者實測正常。更新說明 `docs/release-notes/v0.9.12.md`。
+- **v0.9.13**(2026-12-30 備妥):國際服未登入的查詢上限自 2026-12-30 起大幅調低(「Query is too complex … Logging in will increase this limit.」,issue #238–#254 #256)→ 錯誤框直接說明並放「登入交易站」按鈕(Cloudflare 同樣直接放「開啟驗證視窗」);不精簡查詢條件(使用者裁定),這類錯誤不顯示任何回報按鈕。祭祀價格改預設關、更新後一律先關(`configVersion` 5)。另修祭祀面板在手把介面找不到(面板較低)。另修 #267 神廟碑牌的實機寫法(句首沒有「有」)。更新說明 `docs/release-notes/v0.9.13.md`。
+- **v0.9.14**(2026-12-31 備妥):辨識修正(混合縮放螢幕只拍到一半、超寬與低解析度、祭祀格子偏移、手動區域跟著長寬比換算)、沒有 AVX2 的舊 CPU 自動下載相容引擎(issue #286;**先上傳 Release `ocr-compat-1` 才能發**)、「登入交易站」空白時重載並說明(issue #248)。未在遊戲內與真的舊 CPU 上實測。更新說明 `docs/release-notes/v0.9.14.md`。 同一個 Release 附 Linux 測試版(由 `4a458426` 打包,發布後才併入 main;實機未測)。
+- **v0.9.15**(2026-12-31):查價「詞綴數量」條件(兩代,`mod-count.ts`)、正則「至少中 n 個」/ 碑牌數值與「單條就亮」/ 換界石詞綴數量、正則資料重產(PoE2 1.0.1.2、PoE1 3.30.0.9;PoE2 改名的舊書籤要重勾)、限流封鎖時間算太長(官網 1 小時、程式擋 6 小時,core `RateLimiter.syncServer`)、Linux KDE 查價與手把錄製修正(手把修正發版時還沒有實機回報)。新正則字串發版時沒在遊戲搜尋框實測。更新說明 `docs/release-notes/v0.9.15.md`。
 - **v0.4.0**(2026-11-26):PoE1 倉庫價格偵測改成格子擬合(不再 OCR 子頁按鈕列,搜尋區域取代 OCR 區域)、設定 › 記錄「匯出記錄檔」與查價 / 倉庫診斷記錄、issue #75 #76 #77(史記 / 探險日誌地區等級照原值、寶石匠的稜鏡已儲存經驗、純才 3.30 單職業寫法(規則 34))、地圖不再送更多聖甲蟲、正則地圖數值區改輿圖掉落物;含新功能,升 minor。更新說明 `docs/release-notes/v0.4.0.md`。
 - **v0.3.7**(2026-11-14):PoE1 資料更新到 3.30 並改由本專案維護(`scripts/poe1-season/update.mjs`:詞綴新寫法 224 條、交易站失效 id 換新 128 / 移除 236、新詞綴 32、通貨改名 5、新通貨 23;舊寫法標 `superseded`)、查價顯示改用現行寫法、聯盟自動跟上新賽季(`pickLeagueOnLoad` + 查價時每小時重抓清單)。使用者指定版號 0.3.7。更新說明 `docs/release-notes/v0.3.7.md`。
 

@@ -1,8 +1,8 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { PanelScanEvent } from '../../ipc/types'
-import { buildAtlas, cleanCells, findTextBoxes, sameText, SAME_DIGITS_MAX, textSignature, type Bitmap, type Box } from '../../core/src/exchange'
-import { LabelScan, loadLabelIndex, MAX_TRIES, MAX_TRIES_CLEAN } from '../src/ocr/label-scan'
+import { buildAtlas, cleanCells, findTextBoxes, readAtlas, sameText, SAME_DIGITS_MAX, textSignature, type Bitmap, type Box } from '../../core/src/exchange'
+import { LabelScan, loadLabelIndex, MAX_TRIES, MAX_TRIES_CLEAN, ocrPieces } from '../src/ocr/label-scan'
 
 const base = path.resolve(import.meta.dirname, '../dist')
 const W = 1280
@@ -62,6 +62,20 @@ function setup (over: { enabled?: boolean, game?: 'poe1' | 'poe2' } = {}) {
   return { scan, sent, st, tick }
 }
 const PANEL: Label[] = ['血肉催化劑', '神經催化劑', '適性催化劑', '掠奪催化劑', '死靈催化劑', '嘶鳴催化劑'].map((name, i) => ({ name, x: 100 + (i % 2) * 400, y: 200 + (i >> 1) * 70 }))
+
+describe('辨識結果 → 每段文字', () => {
+  it('內建模型只給整行(沒有 words)也讀得到,座標換回拼圖', () => {
+    const img = scene(PANEL)
+    const boxes = findTextBoxes(img, H)
+    const { cells } = buildAtlas(img, boxes)
+    const lines = cells.map((c, i) => ({ text: `第${i}框`, x: 36, y: (c.y + c.h / 2 - 10) * 2, w: boxes[i].w * 2, h: 40 }))
+    expect(readAtlas(cells, boxes, ocrPieces(lines, 2)).map(t => t.text)).toEqual(boxes.map((_, i) => `第${i}框`))
+  })
+  it('有逐字結果(macOS)就用逐字', () => {
+    const word = (text: string, x: number) => ({ text, x, y: 4, w: 10, h: 10 })
+    expect(ocrPieces([{ ...word('ab', 0), words: [word('a', 0), word('b', 20)] }], 2)).toEqual([{ text: 'a', x: 0, y: 2, w: 5, h: 5 }, { text: 'b', x: 10, y: 2, w: 5, h: 5 }])
+  })
+})
 
 describe('LabelScan', () => {
   it('NPC 面板:第一次就送,位置 = 字框;之後畫面沒變不再辨識、不再送', async () => {

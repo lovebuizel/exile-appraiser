@@ -1,6 +1,6 @@
 # 符文塑形面板自動查價(WP-R2)
 
-PoE2 **符文塑形面板**(Runes of Aldur 機制)開著時,自動辨識每一列並在右側標出價格(預設官方通貨交易所上 1 小時的成交均價,沒有成交才用 poe.ninja;設定可改成先用 poe.ninja)。
+PoE2 **符文塑形面板**(Runes of Aldur 機制)開著時,自動辨識每一列並在右側標出價格(預設同時列官方通貨交易所上 1 小時的成交均價與 poe.ninja;設定可改成只看其中一邊)。
 計畫:`C:\Users\jerry\.claude\plans\wise-seeking-hippo.md`。參考專案 `Barragek0/RuneshapePriceChecker`、`pedro-quiterio/PoeAncientsPriceHelper`
 **皆無授權**:只參考 README 層級的功能描述,不看、不抄原始碼與資料檔。
 
@@ -138,23 +138,24 @@ renderer 辨識語言是英文 → `buildRuneshapeIndex(items, recipes, 'en')`:i
 `renderer/src/web/overlay/rune-price.ts`(純函式,測試 `renderer/test/rune-price.test.ts`)+ `background/currency-exchange.ts`(與查價面板的交易所卡片共用同一份,同一小時只抓一次)。
 
 - 國際服:上一個整點小時的成交均價。同一物品有好幾個市場(對神聖 / 崇高 / 混沌)→ 取**成交總值最大**的;匯率也是(混沌石對崇高石的市場很小,直接用會偏 11%)。成交不到 5 件標「?」。
-- 那一小時沒有成交、不能在交易所買賣、或資料抓不到 → poe.ninja,徽章標「ninja」,並換到同一組匯率(崇高石價不變)。兩邊都沒有 → 照舊自動查市集。交易所資料還在讀時顯示「…」,不排市集查詢。
+- 那一小時沒有成交、不能在交易所買賣、或資料抓不到 → poe.ninja,徽章標「N」,並換到同一組匯率(崇高石價不變)。兩邊都沒有 → 照舊自動查市集。交易所資料還在讀時顯示「…」,不排市集查詢。
 - 最後一枚徽章下面固定寫「通貨交易所 HH:MM–HH:MM 成交均價 · 非即時」,**不可改成提示氣泡或可關閉**(使用者 2026-12-19 裁定:一定要看得出不是即時價格)。
 - 台服(2026-12-24 補上,使用者要求):交易所有台服自己的網域 `webtw.poecdn.com`(格式與物品 Id 相同,聯盟名是台服交易站的繁中名)→ 同一套規則;那 1 小時沒有成交的列沒有 poe.ninja 可退 → 自動查市集。
 - 四個探險任務符文(奧爾羅斯 / 沃拉娜 / 烏特雷 / 梅德偉的恩惠,GGPK `LogbookQuestRune1–4`)不能交易 → `recipes.json` 補名稱並標 `untradable`,徽章「不可交易」。「烏特雷」OCR 穩定讀成「烏特爾」或漏字 → `match-core.ts` `foldConfusable` 兩邊折成「烏特」。
 
-### 可選價格來源(2026-12-24,使用者要求)
+### 兩個來源同時列(2026-12-29,使用者要求;取代 2026-12-24 的二選一)
 
-設定 › 自動辨識 › 符文塑形「價格來源」(`runeshapePriceSource`:`exchange` 預設 / `ninja`)。上面是 `exchange` 的規則;選 `ninja` 時順序反過來:
+設定 › 自動辨識 › 符文塑形「價格來源」(`runeshapePriceShow`:`both` 預設 / `exchange` / `ninja`;舊的 `runeshapePriceSource` 不再讀,一律從「同時顯示」開始)。
 
-- 先用 poe.ninja 的價格與匯率,不換算。沒有價格的物品才用交易所均價(成交價照 poe.ninja 的匯率換算,同一面板只有一套匯率),徽章標「交易所」,時段說明照樣固定顯示。
-- 價格表還在讀(第一次用、剛換聯盟)→ 先用交易所均價並標「交易所」,讀到就換掉。抓失敗而有舊的價格表時沿用舊價,與查價面板相同。
-- 兩邊都沒有:poe.ninja 還在讀 → 「…」;已經抓失敗 → 當成沒有價格,自動查市集(兩種來源都一樣;2026-12-24 前會一直停在「…」)。
-- 徽章只在價格**不是**來自選的那一邊時標來源;全部都是 poe.ninja 價時不顯示交易所時段。
-- 市集價換算、「價格換算成」用選的那一邊的匯率。
-- 台服沒有 poe.ninja 價格 → 不顯示這個選項、固定交易所;在國際服選過 `ninja` 再切到台服也一樣。
+- 徽章一個來源一列「簡稱 | 價格」:繁中 / 簡中「市」「N」,英文「CX」「N」(不用 C / E:會和混沌石、ex 混淆;與祭祀面板相同)。交易所在上、poe.ninja 在下,整枚對齊獎勵條中線,價格左緣對齊。
+- 兩列用同一組匯率(poe.ninja 的;沒有就用交易所的)與同一種單位(看較高的那個),才能直接比;顏色分段也看較高的(`runeBothOf`、`layoutRunePrices`)。
+- 只有一邊有價格 → 只有那一列。兩邊都沒有:還在讀 → 「…」;抓失敗 → 當成沒有價格,可查的自動查市集。
+- 兩列時字級上限 = 最窄的獎勵條間距放得下的大小(`runeFitFontPx`),不蓋到隔壁列。
+- 只選一邊:那一邊沒有才用另一邊,簡稱照實際來源標。選 `ninja` 時成交價照 poe.ninja 的匯率換算。
+- 有任何一列是交易所價,時段與「非即時」照樣固定顯示。
+- 台服沒有 poe.ninja 價格 → 不顯示這個選項、固定交易所(只有「市」一列)。
 
-下面各節寫「poe.ninja 價」的地方,現在都是「選的那一邊的價格,沒有才用另一邊」。
+下面各節寫「poe.ninja 價」的地方,現在都是「兩個來源任一個的價格」。
 
 ## 計價通貨(2026-12-19,使用者要求)
 
@@ -265,7 +266,7 @@ ninja 價與市集價(已換算成崇高石的)都換算;單位不是主要三�
     2026-10-01 第 6 步:擷取後整個 client 縮圖與上次定位時幾乎一樣 → 不定位;連續沒找到 → 定位間隔 3 → 6 → 12 → 15 秒;大幅變化立刻定位並歸零;
     距上次定位 ≥ 15 秒必跑(`locate-skip`)。與褻瀆共用 `SharedLocateOcr`:1 秒內同一 client 的整個 client ×1 只 OCR 一次。
   - 判準:面板列依 y 排序,**右緣對齊**(與簇中位右緣差 ≤ 2.5 行高)且相鄰中心距 ≤ 6.5 行高的歸成一簇,取列數最多的一簇(≥ 2 列)。
-  - 外擴:左 max(框寬 × 0.5, 6 行高)(較長名稱往左延伸)、右 0.6 行高(右緣外常有別的東西)、上下各半個列距(中位數)。夾進 client。
+  - 外擴:左 max(框寬 × 0.5, 6 行高)(較長名稱往左延伸)、右 0.6 行高(右緣外常有別的東西)、往上半個、往下一個半列距(中位數)。夾進 client。
     樣本:skills-01 → (257,109 303×540),不含上方英文紅框殘留;rewards-02 → (237,40 343×405),不含右緣 x ≥ 585 的數字。
   - 快取在記憶體,鍵 = client 大小 + 擷取偏移;找到後同一個 tick 直接對框 ×3,之後照常每 `interval` 只掃框、畫面沒變不 OCR。
   - 失效:連續 `AUTO_MISS_LIMIT`(5)次在框內找不到面板列(OCR 沒列、或畫面沒變但上次就沒列)→ 清快取、回到低頻定位;
@@ -324,7 +325,7 @@ npx electron main/dist/main.js --runeshape-selftest <png> [--runeshape-selftest-
 - 套用:徽章層根元素 `:style` = `badgeStyleVars(style, 'rune' | 'reveal')`(`--badge-font` / `--badge-fs` / `--badge-fs-xs` / `--badge-weight(-strong)` / `--badge-low|mid|high` / `--badge-halo`),
   樣式寫 `var(--badge-x, 原值)`;**全部預設時不輸出任何變數**。`font-weight` / `text-shadow` 沒有後援:變數不存在時 `var()` 無效 → 照舊繼承(與改版前相同)。
   三段色寫在 `.rs-badge.kind-price.tier-*`(ninja 價)與 `.rs-badge.market.mt-*`(市集價,第 20 步:只有已換算崇高石的「有價格」狀態,見「自動查市集」價格分段);對不上「?」/ 無價格 / 載入中 / 市集的原幣與非價格狀態也帶 `tier-*` class,但不是價格分段,維持原樣。toast / 「?」說明不吃字級。
-- 系統字體(`main/src/system-fonts.ts`):一次性 PowerShell 5.1 `InstalledFontCollection`,名稱以 UTF-8 → base64 輸出(避開 5.1 的 ANSI 碼頁),去重排序、記憶體快取(成功才快取;
+- 系統字體(`main/src/system-fonts.ts`):`win-native.ts` `EnumFontFamiliesExW`,去重排序、記憶體快取(成功才快取;
   失敗 / 空結果 5 分鐘負快取 `FONT_NEGATIVE_CACHE_MS`,期間直接回 `[]` 不再 spawn —— 2026-10-02 code review 第 B 批);
   失敗 / 非 Windows → `[]`,下拉只剩「跟隨介面」與內建 Noto Sans TC。本機實測 314 項、約 0.35–1.4 秒。名稱是目前 UI 語系的(繁中 Windows =「微軟正黑體」),Chromium 認得。
 - 驗證:預設設定下改前 / 改後 overlay 截圖逐位元組相同、徽章所有元素計算樣式相同(無頭頁面 + 假 `window.host` + 真實 OCR 快照事件);`renderer/test/badge-style.test.ts`、`main/test/system-fonts.test.ts`。

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { HostApi, HostFetchInit, HostConfigForMain, HotkeyRegistration, ItemTextEvent, FocusChangeEvent, TrackAreaOpts, WindowMode, GameId, UpdaterInfo, SettingsTabId, LegacySettingsTabId, ConfigChangedEvent, OcrRegionPickTarget, RevealScanEvent, RuneshapeScanEvent, LabelScanEvent, RuneshapeUiState, StashCursorEvent, StashScanEvent, ScanMaskReport, LogEntry, GamepadRecordEvent, OverlayContentState, RegexBookmarkRunEvent, RegexPasteRequest, RegexShareRequest, PerfRendererReport, PerfStateEvent, GameAreaEvent, GuideAction, GuideLogRequest, TimerAction, FilterSyncView } from '@ipc/types'
+import type { HostApi, HostFetchInit, HostConfigForMain, HotkeyRegistration, ItemTextEvent, FocusChangeEvent, TrackAreaOpts, WindowMode, GameId, UpdaterInfo, SettingsTabId, LegacySettingsTabId, ConfigChangedEvent, OcrRegionPickTarget, RevealScanEvent, RuneshapeScanEvent, LabelScanEvent, RuneshapeUiState, StashCursorEvent, StashScanEvent, RitualScanEvent, ScanMaskReport, LogEntry, GamepadRecordEvent, OverlayContentState, RegexBookmarkRunEvent, RegexPasteRequest, RegexShareRequest, PerfRendererReport, PerfStateEvent, GameAreaEvent, GuideAction, GuideLogRequest, TimerAction, FilterSyncView } from '@ipc/types'
 import type { GuideLogEvent } from '../../core/src/campaign/todo'
 
 function subscribe<T> (channel: string, cb: (e: T) => void): () => void {
@@ -75,9 +75,6 @@ const api: HostApi = {
   onRevealScanResult: (cb: (e: RevealScanEvent) => void) => subscribe('reveal-scan-result', cb),
   revealStats: () => ipcRenderer.invoke('reveal-stats'),
   ocrRevealAvailable: () => ipcRenderer.invoke('ocr-available'),
-  ocrInstallPack: () => ipcRenderer.invoke('ocr-install-pack'),
-  ocrPickFolder: () => ipcRenderer.invoke('ocr-pick-folder'),
-  openLanguageSettings: () => ipcRenderer.invoke('open-language-settings'),
   // WP-S2:在遊戲畫面上框選 OCR 區域
   overlayActivate: () => ipcRenderer.invoke('overlay-activate'),
   ocrRevealNow: () => ipcRenderer.invoke('ocr-reveal-now'),
@@ -107,6 +104,7 @@ const api: HostApi = {
   runeshapeStats: () => ipcRenderer.invoke('runeshape-stats'),
   onStashScanResult: (cb: (e: StashScanEvent) => void) => subscribe('stash-scan-result', cb),
   onStashCursor: (cb: (e: StashCursorEvent) => void) => subscribe('stash-cursor', cb),
+  onRitualScanResult: (cb: (e: RitualScanEvent) => void) => subscribe('ritual-scan-result', cb),
   stashStats: () => ipcRenderer.invoke('stash-stats'),
   stashDump: () => ipcRenderer.invoke('stash-dump'),
   // 第 18 步:畫在遊戲上的徽章 / 提示外框(main 擷取後遮掉)

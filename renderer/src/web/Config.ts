@@ -27,7 +27,8 @@ import { RELATED_SCALE_DEFAULT, normRelatedItemsScale } from './related-items-sc
 import { normFloatMenuPos, normOverlayPos, type FloatMenuPos, type OverlayPos } from './overlay/float-menu-geom'
 import { defaultGuideConfig, normGuideConfig, type CampaignGuideConfig } from './overlay/guide-config'
 import { RUNE_UNIT_AUTO, normRuneUnit } from './overlay/rune-unit'
-import { normRuneSource, type RuneSource } from './overlay/rune-price'
+import { normRitualMin, normRitualUnitLang, type RitualMin, type RitualUnitLang } from './overlay/ritual-config'
+import { normRunePriceShow, type RunePriceShow } from './overlay/rune-price'
 import { defaultRatePairs, normRatePairs, type RatePairConfig } from './overlay/market-rate'
 import { defaultPriceTrack, normPriceTrack, type PriceTrackConfig } from './overlay/price-track'
 import { TIMER_DISPLAYS, TIMER_MODES, TIMER_SCALE_DEFAULT, TIMER_SCALE_MAX, TIMER_SCALE_MIN, clampInt, normTimerSound, type TimerDisplay, type TimerMode, type TimerSound } from './overlay/timer-display'
@@ -119,10 +120,18 @@ export interface Config {
   runeshapeThresholds: RuneshapeThresholds
   /** 符文塑形徽章換算成哪一種通貨:`auto`(崇高石,滿 1 神聖石改神聖石)或 `currency|<英文名>`(overlay/rune-unit.ts) */
   runeshapePriceUnit: string
-  /** 符文塑形徽章先用哪一邊的價格:`exchange`(官方通貨交易所上 1 小時均價,預設)/ `ninja`;沒有才用另一邊,台服固定交易所(overlay/rune-price.ts) */
-  runeshapePriceSource: RuneSource
+  /** 符文塑形徽章列哪個來源的價格:`both`(預設,上下兩列)/ `exchange`(官方通貨交易所上 1 小時均價)/ `ninja`;只看一邊時沒有才用另一邊,台服固定交易所(overlay/rune-price.ts) */
+  runeshapePriceShow: RunePriceShow
   /** PoE1 倉庫價格疊層(碎片頁「一般」;預設開;只在 PoE1 + overlay 有作用)。 */
   stashPricesEnabled: boolean
+  /** PoE2 祭祀面板價格(預設關,2026-12-31 使用者裁定;只在 PoE2 + overlay + 國際服有作用) */
+  ritualPricesEnabled: boolean
+  ritualRegion: OcrRegion | null
+  /** 祭祀價格清單的位置(overlay 內左上角比例;null = 面板旁邊,跟著面板走);顯示時夾回畫面內、不回寫。不進 host-config */
+  ritualListPos: OverlayPos | null
+  ritualMin: RitualMin
+  /** 祭祀清單的來源簡稱與通貨單位:`auto` = 跟著介面語言(預設)、`en` = CX / N、ex / div、`zh` = 市 / N、崇高 / 神聖 */
+  ritualUnitLang: RitualUnitLang
   /** PoE1 倉庫價格疊層:掃描間隔 ms(100–3000,預設 1000)。 */
   stashPricesIntervalMs: number
   /** PoE2 通貨標價:地上掉落物 / 交易所 NPC 面板的物品名旁直接標 E / C / D(預設開)。 */
@@ -148,6 +157,8 @@ export interface Config {
   hotkeyRuneshapeToggle: string
   /** 2026-10-01:框選符文塑形面板區域的熱鍵(預設空 = 不註冊;overlay 模式 + PoE2 才註冊)。 */
   hotkeyRuneshapeRegion: string
+  /** 2026-12-28:PoE2 祭祀面板重新辨識(預設空) */
+  hotkeyRitualRefresh: string
   /** 2026-10-14:PoE1 倉庫價格暫停 / 繼續熱鍵(預設空 = 不註冊;overlay 模式 + PoE1 就註冊;倉庫價格關著時按下 = 啟動)。 */
   hotkeyStashToggle: string
   /** 2026-10-14:框選倉庫 OCR 區域的熱鍵(預設空 = 不註冊;overlay 模式 + PoE1 才註冊)。 */
@@ -315,7 +326,7 @@ export function normOcrRegion (v: unknown): OcrRegion | null {
   if (!nums.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1)) return null
   const [x, y, w, h] = nums as number[]
   if (w <= 0 || h <= 0 || x + w > 1.0001 || y + h > 1.0001) return null
-  return { x, y, w, h }
+  return typeof r.a === 'number' && r.a > 0.2 && r.a < 10 ? { x, y, w, h, a: r.a } : { x, y, w, h }
 }
 
 /**
@@ -399,7 +410,7 @@ export function normRuneshapeThresholds (v: unknown, def: Readonly<RuneshapeThre
 function createConfig (): Config {
   const base = {
     // 2 = 2026-11-18 章節自動分段預設開(舊檔遷移見 applyLoaded)
-    configVersion: 4,
+    configVersion: 5,
     game: 'poe1' as Game,
     realm: 'intl' as Realm,
     language: 'cmn-Hant' as Language,
@@ -434,10 +445,15 @@ function createConfig (): Config {
     runeshapeIntervalMs: DEFAULT_RUNESHAPE_INTERVAL_MS,
     runeshapeThresholds: { ...DEFAULT_RUNESHAPE_THRESHOLDS },
     runeshapePriceUnit: RUNE_UNIT_AUTO,
-    runeshapePriceSource: 'exchange' as RuneSource,
+    runeshapePriceShow: 'both' as RunePriceShow,
     labelPricesEnabled: true,
     labelPricesIntervalMs: DEFAULT_LABEL_INTERVAL_MS,
     stashPricesEnabled: true,
+    ritualPricesEnabled: false,
+    ritualRegion: null as OcrRegion | null,
+    ritualListPos: null as OverlayPos | null,
+    ritualMin: normRitualMin(null),
+    ritualUnitLang: 'auto' as RitualUnitLang,
     stashPricesIntervalMs: DEFAULT_RUNESHAPE_INTERVAL_MS,
     stashRegion: null as OcrRegion | null,
     stashShowNames: true,
@@ -447,6 +463,7 @@ function createConfig (): Config {
     ocrBadgeStyle: defaultOcrBadgeStyle(),
     hotkeyRuneshapeToggle: '',
     hotkeyRuneshapeRegion: '',
+    hotkeyRitualRefresh: '',
     hotkeyStashToggle: '',
     hotkeyStashRegion: '',
     autoUpdate: true,
@@ -545,10 +562,15 @@ function serialize (): string {
     runeshapeIntervalMs: config.runeshapeIntervalMs,
     runeshapeThresholds: config.runeshapeThresholds,
     runeshapePriceUnit: config.runeshapePriceUnit,
-    runeshapePriceSource: config.runeshapePriceSource,
+    runeshapePriceShow: config.runeshapePriceShow,
     labelPricesEnabled: config.labelPricesEnabled,
     labelPricesIntervalMs: config.labelPricesIntervalMs,
     stashPricesEnabled: config.stashPricesEnabled,
+    ritualPricesEnabled: config.ritualPricesEnabled,
+    ritualRegion: config.ritualRegion,
+    ritualListPos: config.ritualListPos,
+    ritualMin: { ...config.ritualMin },
+    ritualUnitLang: config.ritualUnitLang,
     stashPricesIntervalMs: config.stashPricesIntervalMs,
     stashRegion: config.stashRegion,
     stashShowNames: config.stashShowNames,
@@ -558,6 +580,7 @@ function serialize (): string {
     ocrBadgeStyle: config.ocrBadgeStyle,
     hotkeyRuneshapeToggle: config.hotkeyRuneshapeToggle,
     hotkeyRuneshapeRegion: config.hotkeyRuneshapeRegion,
+    hotkeyRitualRefresh: config.hotkeyRitualRefresh,
     hotkeyStashToggle: config.hotkeyStashToggle,
     hotkeyStashRegion: config.hotkeyStashRegion,
     autoUpdate: config.autoUpdate,
@@ -697,12 +720,18 @@ function applyLoaded (raw: string) {
   config.runeshapeIntervalMs = clampRuneshapeInterval(loaded.runeshapeIntervalMs)
   config.runeshapeThresholds = normRuneshapeThresholds(loaded.runeshapeThresholds)
   config.runeshapePriceUnit = normRuneUnit(loaded.runeshapePriceUnit)
-  config.runeshapePriceSource = normRuneSource(loaded.runeshapePriceSource)
+  config.runeshapePriceShow = normRunePriceShow(loaded.runeshapePriceShow)
   // PoE2 通貨標價(舊設定檔沒有 → 開、800 ms)
   config.labelPricesEnabled = loaded.labelPricesEnabled !== false
   config.labelPricesIntervalMs = loaded.labelPricesIntervalMs == null ? DEFAULT_LABEL_INTERVAL_MS : clampRuneshapeInterval(loaded.labelPricesIntervalMs)
   // PoE1 倉庫價格疊層(舊設定檔沒有 → 開、1000 ms、顯示名稱、預設門檻)
   config.stashPricesEnabled = loaded.stashPricesEnabled !== false
+  // 2026-12-31 使用者裁定預設關:configVersion 5 以前存的 true 是舊預設,更新後一律關一次;之後自己開的照記住
+  config.ritualPricesEnabled = loaded.ritualPricesEnabled === true && typeof loaded.configVersion === 'number' && loaded.configVersion >= 5
+  config.ritualRegion = normOcrRegion(loaded.ritualRegion)
+  config.ritualListPos = normOverlayPos(loaded.ritualListPos)
+  config.ritualMin = normRitualMin(loaded.ritualMin)
+  config.ritualUnitLang = normRitualUnitLang(loaded.ritualUnitLang)
   config.stashPricesIntervalMs = clampRuneshapeInterval(loaded.stashPricesIntervalMs)
   config.stashRegion = normOcrRegion(loaded.stashRegion)
   config.stashShowNames = loaded.stashShowNames !== false
@@ -714,6 +743,7 @@ function applyLoaded (raw: string) {
   config.hotkeyRuneshapeToggle = typeof loaded.hotkeyRuneshapeToggle === 'string' ? loaded.hotkeyRuneshapeToggle : fresh.hotkeyRuneshapeToggle
   // 2026-10-01:符文塑形框選熱鍵(舊設定檔沒有 → 空字串 = 不註冊)
   config.hotkeyRuneshapeRegion = typeof loaded.hotkeyRuneshapeRegion === 'string' ? loaded.hotkeyRuneshapeRegion : fresh.hotkeyRuneshapeRegion
+  config.hotkeyRitualRefresh = typeof loaded.hotkeyRitualRefresh === 'string' ? loaded.hotkeyRitualRefresh : fresh.hotkeyRitualRefresh
   // 2026-10-14:倉庫價格暫停 / 框選熱鍵(舊設定檔沒有 → 空字串 = 不註冊)
   config.hotkeyStashToggle = typeof loaded.hotkeyStashToggle === 'string' ? loaded.hotkeyStashToggle : fresh.hotkeyStashToggle
   config.hotkeyStashRegion = typeof loaded.hotkeyStashRegion === 'string' ? loaded.hotkeyStashRegion : fresh.hotkeyStashRegion
@@ -784,7 +814,7 @@ function applyLoaded (raw: string) {
   if (!(typeof loaded.configVersion === 'number' && loaded.configVersion >= 4)) {
     config.speedrun.poe2 = migratePoe2InterludePreset(config.speedrun.poe2, routeLang)
   }
-  config.configVersion = 4
+  config.configVersion = 5
   config.clientLogPath = typeof loaded.clientLogPath === 'string' ? loaded.clientLogPath : ''
   // 2026-12-06 章節助手(舊設定檔沒有 → 預設關)
   config.campaignGuide = normGuideConfig(loaded.campaignGuide)
@@ -858,11 +888,14 @@ export function hostConfigOf (c: Config, regexHotkeys: readonly RegexBookmarkHot
     runeshapeIntervalMs: c.runeshapeIntervalMs,
     hotkeyRuneshapeToggle: c.hotkeyRuneshapeToggle,
     hotkeyRuneshapeRegion: c.hotkeyRuneshapeRegion,
+    hotkeyRitualRefresh: c.hotkeyRitualRefresh,
     hotkeyStashToggle: c.hotkeyStashToggle,
     hotkeyStashRegion: c.hotkeyStashRegion,
     labelPricesEnabled: c.labelPricesEnabled,
     labelPricesIntervalMs: c.labelPricesIntervalMs,
     stashPricesEnabled: c.stashPricesEnabled,
+    ritualPricesEnabled: c.ritualPricesEnabled,
+    ritualRegion: c.ritualRegion ? { ...c.ritualRegion } : null,
     stashPricesIntervalMs: c.stashPricesIntervalMs,
     stashRegion: c.stashRegion ? { ...c.stashRegion } : null,
     stashReadQuantity: c.stashReadQuantity,
@@ -916,7 +949,7 @@ export const HOST_CONFIG_IMMEDIATE_KEYS: ReadonlyArray<keyof HostConfigForMain> 
   'revealAutoEnabled', 'revealIntervalMs', 'ocrRegion',
   'runeshapeEnabled', 'runeshapeRegion', 'runeshapeIntervalMs',
   'labelPricesEnabled', 'labelPricesIntervalMs',
-  'stashPricesEnabled', 'stashPricesIntervalMs', 'stashRegion', 'stashReadQuantity', 'stashTriggerMode', 'realm'
+  'stashPricesEnabled', 'stashPricesIntervalMs', 'stashRegion', 'stashReadQuantity', 'stashTriggerMode', 'ritualPricesEnabled', 'ritualRegion', 'realm'
 ]
 
 /** 設定頁每改一個欄位 watch 都會觸發:相同內容不送、一般欄位 300 ms trailing debounce;第一次與 `HOST_CONFIG_IMMEDIATE_KEYS` 立刻送 */

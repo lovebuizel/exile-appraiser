@@ -13,9 +13,11 @@ copyright: "Copyright © 2026 Hsiung-Shao. Includes code from Awakened PoE Trade
 npmRebuild: false
 files:
   - "package.json"
+  # 已打包進 main.js(build/updater-verifier.mjs 換掉用 PowerShell 的簽章驗證),套件本身不必再放一份
+  - "!node_modules/electron-updater/**"
   - from: "dist"
     to: "."
-    filter: ["main.js", "preload.js"]
+    filter: ["main.js", "preload.js", "ocr-worker.js", "gamepad-worker.js"]
   - from: "../renderer/dist"
     to: "."
 # MIT 要求著作權聲明**與授權全文**隨副本出貨;`copyright:` 只寫進 exe 的 VERSIONINFO,不算。
@@ -27,8 +29,14 @@ extraFiles:
     to: "NOTICE.md"
   - from: "../LICENSES"
     to: "LICENSES"
+# 內建辨識模組與模型(scripts/build-ocr.mjs):.node 與它要的 dll 不能放在 asar 裡
+extraResources:
+  - from: "dist/ocr"
+    to: "ocr"
 extraMetadata:
   main: "main.js"
+  # Linux 桌面用它把視窗對應到捷徑(圖示、工作列)
+  desktopName: "exile-appraiser.desktop"
 nsis:
   oneClick: false
   # 檔名帶 lovebuizel:版號跟原版相同,靠檔名區別。檔名固定(無空白):latest.yml 的 path/url 指向它,GitHub Release 的資產名必須一致
@@ -47,3 +55,16 @@ portable:
   artifactName: "${productName}-lovebuizel-${version}-portable.${ext}"
   # true = 每次啟動解壓到自己的暫存目錄。預設是固定目錄,執行中再點一次 exe 會把正在用的檔案刪掉(2026-12-23)
   unpackDirName: true
+# Linux / SteamOS(docs/linux.md)。只能在 Linux 打包:辨識模組與 koffi 是各平台各一份
+linux:
+  icon: "../renderer/public/icon.png"
+  category: "Game"
+  executableName: "exile-appraiser"
+  syncDesktopName: true
+  executableArgs: ["--ozone-platform=x11"]
+  target:
+    - target: "AppImage"
+      arch: ["x64"]
+appImage:
+  # 檔名固定(無空白):latest-linux.yml 指向它,更新時換掉同一個檔
+  artifactName: "${productName}-${version}-linux-x64.${ext}"

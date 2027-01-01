@@ -13,6 +13,7 @@
 import { mergeTwoHotkeys } from '@ipc/KeyToCode'
 import type { HostConfigForMain } from '@ipc/types'
 import { normalizeHotkey } from './shortcut-actions'
+import type { RitualRefreshResult } from './ocr/ritual-scan'
 import { pickDisplayIndex, type PhysRect } from './ocr/overlay-shot'
 
 export type ToastLang = 'cmn-Hant' | 'en'
@@ -163,15 +164,20 @@ export function scanToastMessage (lang: ToastLang, items: Array<{ kind: ScanToas
   return { lang, kind: 'scan', title: lines[0] ?? '', hint: lines.slice(1).join(' / ') }
 }
 
-/** 2026-12-25 使用者按了繼續辨識 / 改了辨識區域,但 Windows 沒裝要用的 OCR 語言包(原本只顯示「已啟動」,看不出為什麼沒反應) */
-export function ocrLangMissingToastMessage (lang: ToastLang, wantsEnglish: boolean): ToastMessage {
+/** 使用者按了繼續辨識 / 改了辨識區域,但內建辨識起不來(只顯示「已啟動」看不出為什麼沒反應) */
+export function ocrFailedToastMessage (lang: ToastLang, reason?: string): ToastMessage {
+  if (reason === 'compat-download') {
+    return lang === 'en'
+      ? { lang, title: 'Downloading a recognition engine for this CPU (about 6 MB)', hint: 'Detection starts when it finishes' }
+      : { lang, title: '正在下載適合這顆 CPU 的辨識程式(約 6 MB)', hint: '完成後會自動開始辨識' }
+  }
   return lang === 'en'
-    ? { lang, title: `Detection unavailable: ${wantsEnglish ? 'English' : 'Traditional Chinese'} OCR pack missing`, hint: 'Install it with one click in Settings › Auto recognition' }
-    : { lang, title: `無法辨識:Windows 沒有安裝${wantsEnglish ? '英文' : '繁體中文'} OCR 語言包`, hint: '可到 設定 › 自動辨識 一鍵安裝' }
+    ? { lang, title: 'Detection unavailable: built-in text recognition could not start', hint: 'See Settings › Auto recognition › OCR status' }
+    : { lang, title: '無法辨識:內建的辨識程式起不來', hint: '原因見 設定 › 自動辨識 的「OCR 狀態」' }
 }
 
-/** 啟動時的必要檢查:目前的設定會不會用到 Windows OCR 語言包(PoE1 倉庫價格不用) */
-export function needsOcrPack (cfg: Pick<HostConfigForMain, 'game' | 'revealAutoEnabled' | 'runeshapeEnabled'>, mode: 'overlay' | 'window'): boolean {
+/** 啟動時的必要檢查:目前的設定會不會用到文字辨識(PoE1 倉庫價格不用) */
+export function needsOcr (cfg: Pick<HostConfigForMain, 'game' | 'revealAutoEnabled' | 'runeshapeEnabled'>, mode: 'overlay' | 'window'): boolean {
   return mode === 'overlay' && cfg.game === 'poe2' && (cfg.revealAutoEnabled !== false || cfg.runeshapeEnabled === true)
 }
 
@@ -186,6 +192,25 @@ export function stashArmMissToastMessage (lang: ToastLang): ToastMessage {
   return lang === 'en'
     ? { lang, kind: 'scan', title: 'Stash prices: no stash detected', hint: '' }
     : { lang, kind: 'scan', title: '倉庫價格:沒有偵測到倉庫', hint: '' }
+}
+
+/** 2026-12-29 祭祀面板「重新辨識」熱鍵的結果(使用者回報按了沒反應) */
+export function ritualRefreshToastMessage (lang: ToastLang, r: RitualRefreshResult): ToastMessage {
+  const en = lang === 'en'
+  const make = (zh: [string, string?], e: [string, string?]): ToastMessage => ({ lang, title: (en ? e : zh)[0], hint: (en ? e : zh)[1] ?? '' })
+  switch (r.kind) {
+    case 'read': return make([`祭祀價格:已重新辨識,共 ${r.count} 件獎勵`], [`Ritual prices: read again, ${r.count} rewards`])
+    case 'hover': return make(['祭祀價格:把滑鼠移開獎勵後重新辨識', '遊戲說明框會蓋住其他獎勵'], ['Ritual prices: move the cursor off the rewards', 'The game tooltip covers other rewards'])
+    case 'none': return r.region
+      ? make(['祭祀價格:框選的區域內沒有找到面板', '面板位置變了的話,到 設定 › 自動辨識 重新框選或清除'], ['Ritual prices: no panel inside the marked area', 'Mark it again or clear it in Settings › Auto recognition'])
+      : make(['祭祀價格:沒有找到祭祀面板', '請先打開「恩賜之物」面板'], ['Ritual prices: no panel found', 'Open the Ritual favours panel first'])
+    case 'error': return make(['祭祀價格:讀取遊戲畫面失敗,請再試一次'], ['Ritual prices: could not read the game screen, please try again'])
+    case 'blocked': switch (r.block) {
+      case 'ui-open': return make(['祭祀價格:暫停中', '先關閉查價面板或設定視窗'], ['Ritual prices: paused', 'Close the price panel or settings first'])
+      case 'capture-black': return make(['祭祀價格:讀不到遊戲畫面', '請把遊戲改成無邊框視窗'], ['Ritual prices: the game screen is black', 'Set the game to windowed fullscreen'])
+      default: return make(['祭祀價格:目前無法辨識'], ['Ritual prices: not available right now'])
+    }
+  }
 }
 
 /** 2026-12-23 開啟程式時安裝上次下載好的新版 */
