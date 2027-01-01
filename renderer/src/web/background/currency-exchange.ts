@@ -4,14 +4,15 @@
  * - 國際服與台服各抓自己的網域(2026-12-24 補台服);只在查到交易所物品時才抓,同一小時只抓一次(存在記憶體;壓縮後約 0.2 MB)。
  * - 沒有計時器:下次查價時若已換到新的一小時才重抓。畫面上的時段一律取自資料本身,不是現在時間。
  * - 整點剛過時新資料可能還沒出來(404,而且 404 也標成可快取一年)→ 一律繞過 HTTP 快取,還沒有就先用再前一小時,`CX_RETRY_MS` 後的下一次查價再試。
+ * - 伺服器回 429 → 照它說的時間暫停(`request-gate.ts`)。
  */
 import { computed, readonly, shallowRef } from 'vue'
 import { createGlobalState } from '@vueuse/core'
 import { CX_HOUR_MS, cxUrl, lastClosedHour, parseCxHour, type CxGame, type CxHour } from '@exile-appraiser/core/exchange'
 import type { Realm } from '@exile-appraiser/core/realm'
 import { AppConfig } from '@/web/Config'
-import { Host } from './IPC'
 import { useLeagues } from './Leagues'
+import { pauseOf, politeProxy } from './request-gate'
 
 /** 失敗 / 新資料還沒出來時多久後再試 */
 export const CX_RETRY_MS = 2 * 60 * 1000
@@ -43,8 +44,11 @@ export const useCurrencyExchange = createGlobalState(() => {
 
   const hour = computed(() => loaded.value && loaded.value.key === target.value?.key ? loaded.value.hour : null)
 
-  async function fetchHour (realm: Realm, game: CxGame, league: string, start: number): Promise<CxHour | null> {
-    const res = await Host.proxy(cxUrl(realm, game, start), { headers: { 'Cache-Control': 'no-cache' } })
+  /** `settled`:早就出完的小時,內容不會再變 → 先用 HTTP 快取(重抓不必再下載);快取裡是當時還沒出來的 404 才真的問一次 */
+  async function fetchHour (realm: Realm, game: CxGame, league: string, start: number, settled = false): Promise<CxHour | null> {
+    const url = cxUrl(realm, game, start)
+    let res = settled ? await politeProxy(url) : null
+    if (!res || res.status === 404) res = await politeProxy(url, { headers: { 'Cache-Control': 'no-cache' } })
     if (res.status === 404) return null
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const parsed = parseCxHour(await res.json(), start, league)
@@ -100,7 +104,7 @@ export const useCurrencyExchange = createGlobalState(() => {
       if (running === t.key) {
         running = ''
         // 途中換了聯盟 = 結果沒用上,換回來要能立刻重抓
-        if (target.value?.key === t.key) retryAt = Date.now() + CX_RETRY_MS
+        if (target.value?.key === t.key) retryAt = Math.max(Date.now() + CX_RETRY_MS, pauseOf(cxUrl(t.realm, t.game, newest)))
         else triedKey = ''
       }
     }

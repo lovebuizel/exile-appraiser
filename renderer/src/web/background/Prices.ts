@@ -24,7 +24,7 @@ import { computed, readonly, shallowRef, watch } from 'vue'
 import { createGlobalState } from '@vueuse/core'
 import {
   autoCurrencyFor, createNinjaClient, denseInfoToDetailsId, isFresh, lookupPrice, ninjaDetailsUrl, parseSnapshot, toSnapshot,
-  NINJA_CACHE_TTL_MS, type NinjaGame, type NinjaQuery, type NinjaSnapshot
+  NINJA_CACHE_TTL_MS, NINJA_ORIGIN, type NinjaGame, type NinjaQuery, type NinjaSnapshot
 } from '@exile-appraiser/core/ninja'
 import { AppConfig } from '@/web/Config'
 import { Host } from './IPC'
@@ -32,12 +32,17 @@ import { useLeagues } from './Leagues'
 import { priceFromSnapshot, type PriceOfResult } from './price-of'
 import { priceHitFields, type PriceTrendFields } from './price-trend'
 import { createInterestRefresh } from './interest-refresh'
+import { backoffMs } from './backoff'
+import { PausedError, pauseOf, politeProxy } from './request-gate'
 
 export type { PriceOfResult, PriceOfHit } from './price-of'
 
 const RETRY_INTERVAL_MS = 4 * 60 * 1000
 const UPDATE_INTERVAL_MS = 31 * 60 * 1000
 const INTEREST_SPAN_MS = 20 * 60 * 1000
+/** exile-appraiser:整批失敗後隔多久才再抓(連續失敗加倍)。通貨標價一直在呼叫 `queuePricesFetch`,沒有這道會失敗一次就馬上重抓整批 */
+const FAIL_BASE_MS = 3 * 60 * 1000
+const FAIL_MAX_MS = 30 * 60 * 1000
 
 export type DbQuery = NinjaQuery
 
@@ -74,6 +79,9 @@ export const usePoeninja = createGlobalState(() => {
   let lastInterestTime = 0
   /** 這次執行真的上網抓成功的時間(0 = 還沒抓過,只有快取) */
   let lastSessionFetch = 0
+  let failures = 0
+  /** 整批失敗 / 被要求暫停 → 這之前不自動重抓(手動重新整理只受暫停限制) */
+  let retryAt = 0
   let downloadController: AbortController | undefined
   let cacheLoadedFor: string | undefined
   /**
@@ -109,6 +117,8 @@ export const usePoeninja = createGlobalState(() => {
     lastFetchedAt.value = undefined
     lastError.value = null
     lastSessionFetch = 0
+    failures = 0
+    retryAt = 0
     cacheLoadedFor = undefined
     cacheLoading = undefined
   }
@@ -134,11 +144,16 @@ export const usePoeninja = createGlobalState(() => {
     }
 
     if (!force) {
-      if (downloadController) return
+      if (downloadController || Date.now() < retryAt) return
       const age = Date.now() - (snapshot.value?.fetchedAt ?? 0)
       // 只有快取:15 分鐘 TTL;這次執行抓過:照上游 31 分鐘
       if (lastSessionFetch === 0 ? isFresh(snapshot.value, NINJA_CACHE_TTL_MS) : age < UPDATE_INTERVAL_MS) return
       if ((Date.now() - lastInterestTime) > INTEREST_SPAN_MS) return
+    }
+    const pausedTo = pauseOf(NINJA_ORIGIN)
+    if (pausedTo) {
+      lastError.value = new PausedError('poe.ninja', pausedTo).message
+      return
     }
     downloadController?.abort()
     const ctrl = new AbortController()
@@ -146,15 +161,24 @@ export const usePoeninja = createGlobalState(() => {
     isLoading.value = true
     try {
       const client = createNinjaClient({
-        http: async (url, init) => await Host.proxy(url, init),
+        http: politeProxy,
         game: t.game,
         league: t.league
       })
       const result = await client.fetchAll(undefined, { signal: ctrl.signal })
       if (ctrl.signal.aborted || targetKey.value !== key) return
       const snap = toSnapshot(result)
+      const paused = pauseOf(NINJA_ORIGIN)
+      if (paused) {
+        // 抓到一半被要求暫停:缺的類別太多,手上有完整的就留著;時間到了再抓整批
+        retryAt = paused
+        lastError.value = result.failedTypes.map(f => `${f.type}: ${f.error}`).join('; ')
+        if (!snapshot.value) apply(snap)
+        return
+      }
       apply(snap)
       lastSessionFetch = Date.now()
+      failures = 0
       lastError.value = result.failedTypes.length
         ? result.failedTypes.map(f => `${f.type}: ${f.error}`).join('; ')
         : null
@@ -167,6 +191,7 @@ export const usePoeninja = createGlobalState(() => {
     } catch (e) {
       if (!ctrl.signal.aborted) {
         lastError.value = e instanceof Error ? e.message : String(e)
+        retryAt = Math.max(Date.now() + backoffMs(++failures, FAIL_BASE_MS, FAIL_MAX_MS), pauseOf(NINJA_ORIGIN))
         console.warn('[ninja] 抓價失敗', e)
       }
     } finally {

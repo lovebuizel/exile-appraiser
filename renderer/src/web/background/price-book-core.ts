@@ -1,5 +1,6 @@
 /** PoE2 每日行情的快取格式與「該不該更新」(純函式,`renderer/test/price-book.test.ts` 測;排程與抓取在 `price-book.ts`)。 */
 import type { CxHour } from '@exile-appraiser/core/exchange'
+import { backoffMs } from './backoff'
 
 /** 2 = 每個市場改存中位數(1 是總平均,會被離譜成交拉走)→ 舊快取丟掉重抓 */
 export const BOOK_SCHEMA = 2
@@ -8,6 +9,18 @@ export const BOOK_HOURS = 24
 /** 中途失敗時,至少抓到這麼多小時才採用 */
 export const BOOK_MIN_HOURS = 6
 export const BOOK_CHECK_MS = 10 * 60 * 1000
+/** 失敗後最久隔多久自動再試 */
+export const BOOK_RETRY_MAX_MS = 60 * 60 * 1000
+/** 兩次更新(含按「立即更新」)至少隔多久 */
+export const BOOK_MIN_GAP_MS = 60 * 1000
+
+/**
+ * 失敗後隔多久自動再試。連不上:第一個請求就停了,10 → 20 → 40 → 60 分鐘;
+ * `empty` = 24 小時都問完了卻沒有成交(剛開的聯盟)→ 下一個整點之前再問也一樣,直接隔 1 小時。
+ * 少 30 秒:從這次開始的時間算,排程每 10 分鐘看一次,剛好差一點就會多等一輪。
+ */
+export const bookRetryMs = (failures: number, empty: boolean): number =>
+  (empty ? BOOK_RETRY_MAX_MS : backoffMs(failures, BOOK_CHECK_MS, BOOK_RETRY_MAX_MS)) - 30_000
 
 export interface PriceBook {
   schema: number

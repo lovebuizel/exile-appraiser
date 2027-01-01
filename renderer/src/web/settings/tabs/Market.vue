@@ -29,7 +29,7 @@
       <span class="mk-dim">{{ t('ppz.market.priced', { priced: pricedCount, total: rows.length }) }}</span>
       <span class="mk-fill" />
       <span class="mk-dim" :class="{ 'mk-warn': failed && !progress }" data-setting="market-status">{{ statusText }}</span>
-      <button type="button" class="btn sm" :disabled="!target || progress != null" data-action="market-refresh" @click="refresh">{{ t('ppz.market.refresh') }}</button>
+      <button type="button" class="btn sm" :disabled="!target || progress != null || waitUntil > 0" :title="waitUntil > 0 && !progress ? t('ppz.market.wait', { time: clock(waitUntil) }) : undefined" data-action="market-refresh" @click="refreshNow">{{ t('ppz.market.refresh') }}</button>
     </div>
 
     <div class="mk-table">
@@ -68,7 +68,7 @@ const { t } = useI18n()
 const config = AppConfig()
 const cx = useCurrencyExchange()
 const prices = useLabelPrices()
-const { book, target, progress, failed, refresh } = usePriceBook()
+const { book, target, progress, failed, waitUntil, retryAt, refreshNow } = usePriceBook()
 
 const data = shallowRef<LabelData | null>(null)
 const query = shallowRef('')
@@ -117,10 +117,11 @@ const shown = computed(() => {
     (!q || r.name.toLowerCase().includes(q) || r.ref.toLowerCase().includes(q)))
 })
 
+const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const statusText = computed(() => {
   if (!target.value) return t('ppz.market.no_league')
   if (progress.value) return t('ppz.market.loading', { ...progress.value })
-  if (failed.value) return t('ppz.market.failed')
+  if (failed.value) return t('ppz.market.failed', { time: clock(retryAt.value) })
   const b = book.value
   return b ? t('ppz.market.updated', { time: new Date(b.fetchedAt).toLocaleString(), hours: b.hours }) : t('ppz.market.never')
 })
